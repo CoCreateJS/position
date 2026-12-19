@@ -121,13 +121,6 @@ position.prototype = {
             };
         }
 
-        if (!this.options.delegated && !this.startEventsInitialized) {
-            this.startEventsInitialized = true;
-            const dragTargetEl = this.dragHandle || this.el;
-            dragTargetEl.addEventListener('touchstart', (e) => this._handlePointerDown(e));
-            dragTargetEl.addEventListener('mousedown', (e) => this._handlePointerDown(e));
-        }
-
     },
 
     _dragEventContext: function (event, pointer) {
@@ -157,7 +150,7 @@ position.prototype = {
 
     _delayDragStart: function (event, delegated = false) {
         this._cancelPendingDragStart();
-        const doc = this.el.ownerDocument;
+        const doc = document;
         this.pendingDragCancel = () => this._cancelPendingDragStart();
         doc.addEventListener("mouseup", this.pendingDragCancel, true);
         doc.addEventListener("touchend", this.pendingDragCancel, true);
@@ -183,7 +176,7 @@ position.prototype = {
             clearTimeout(this.dragStartTimer);
             this.dragStartTimer = null;
         }
-        const doc = this.el.ownerDocument;
+        const doc = document;
         if (this.pendingDragCancel) {
             doc.removeEventListener("mouseup", this.pendingDragCancel, true);
             doc.removeEventListener("touchend", this.pendingDragCancel, true);

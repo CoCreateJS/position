@@ -22,10 +22,8 @@ export function initElement(element, options = {}) {
 	} else {
 		previous.options.draggable = draggable;
 		previous.options.dragScope = dragScope;
-		if (draggable && !options.delegated && previous.options.delegated) {
-			previous.options.delegated = false;
-			previous._initEvent();
-		}
+		previous.options.delegated = !!options.delegated;
+		if (options.dragType) previous.options.dragType = options.dragType;
 	}
 	return element.position;
 }

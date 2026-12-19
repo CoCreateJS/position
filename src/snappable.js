@@ -407,39 +407,31 @@ function initScopes(scopes) {
 		const matchesScope = scope.matches(scopeSelector);
 		if (scope.positionDragDelegation && matchesScope) continue;
 		if (scope.positionDragDelegation) {
-			scope.removeEventListener("mousedown", scope.positionDragDelegation);
-			scope.removeEventListener("touchstart", scope.positionDragDelegation);
 			scope.positionDragDelegation = null;
 		}
 		if (!matchesScope) continue;
 
-		const startDrag = event => {
-			if (event.__positionHandled) return;
+		scope.positionDragDelegation = event => {
+			if (event.__positionHandled) return false;
 			const pointerEvent = normalizeEvent(event);
 			const draggableQuery = scope.getAttribute("draggable-query");
 			const clonableQuery = scope.getAttribute("clonable-query");
 			const draggableMatches = new Set(draggableQuery ? queryElements({ element: scope, selector: draggableQuery }) : []);
 			const clonableMatches = new Set(clonableQuery ? queryElements({ element: scope, selector: clonableQuery }) : []);
 			let element = pointerEvent.target?.nodeType === 1 ? pointerEvent.target : pointerEvent.target?.parentElement;
-			while (element && !draggableMatches.has(element) && !clonableMatches.has(element))
+			while (element && element !== scope && !draggableMatches.has(element) && !clonableMatches.has(element))
 				element = element.parentElement;
-			if (!element || (!draggableMatches.has(element) && !clonableMatches.has(element))) return;
+			if (!element || element === scope || (!draggableMatches.has(element) && !clonableMatches.has(element))) return false;
+			const handle = element.querySelector("[drag-handle]");
+			if (handle && handle !== pointerEvent.target && !handle.contains(pointerEvent.target)) return false;
 			const dragType = clonableMatches.has(element) ? "clonable" : "draggable";
-			if (!element.position?._positionController)
-				initElement(element, { draggable: true, dragScope: scope, dragType, delegated: true });
-			Object.assign(element.position.options, {
-				draggable: true,
-				dragScope: scope,
-				delegated: true,
-				dragType
-			});
-			event.__positionDelegated = true;
-			event.__positionHandled = true;
-			element.position._handlePointerDown(event);
+			const position = initElement(element, { draggable: true, dragScope: scope, dragType, delegated: true });
+			Object.assign(position.options, { draggable: true, dragScope: scope, delegated: true, dragType });
+			pointerEvent.__positionDelegated = true;
+			pointerEvent.__positionHandled = true;
+			position._handlePointerDown(pointerEvent);
+			return true;
 		};
-		scope.positionDragDelegation = startDrag;
-		scope.addEventListener("mousedown", startDrag);
-		scope.addEventListener("touchstart", startDrag, { passive: false });
 	}
 }
 
@@ -470,4 +462,4 @@ observer.init({
 
 init();
 
-export default { init };
+export default { init, initScopes };

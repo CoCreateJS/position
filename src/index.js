@@ -1,4 +1,5 @@
 import observer from "@cocreate/observer";
+import { normalizeEvent } from "./helpers/events.js";
 import "./index.css";
 
 const isTopLevel = window === window.top;
@@ -6,6 +7,13 @@ const isTopLevel = window === window.top;
 const draggableSelector = "[draggable], [draggable-query], [clonable-query]";
 const snappableSelector = "[droppable-query], [snappable-query], [position-reference]";
 const placementSelector = "[position-query], [position-element], [position-events], [position-box]";
+const dragScopeSelector = [
+	"[droppable-query][draggable-query]",
+	"[droppable-query][clonable-query]",
+	"[snappable-query][draggable-query]",
+	"[snappable-query][clonable-query]"
+].join(", ");
+const initiatedEvents = new WeakSet();
 
 let draggablePromise;
 let snappablePromise;
@@ -57,6 +65,89 @@ function loadSnappable() {
 function loadPlacement() {
 	return load(() => placementPromise, value => { placementPromise = value; },
 		() => import(/* webpackChunkName: "position-placement" */ "./position.js"));
+}
+
+function eventPath(target, doc) {
+	const path = [];
+	for (let element = target?.nodeType === 1 ? target : target?.parentElement;
+		element && element.ownerDocument === doc;
+		element = element.parentElement) path.push(element);
+	return path;
+}
+
+function resolveDrag(event) {
+	const pointer = normalizeEvent(event);
+	const target = pointer.target;
+	const doc = target?.ownerDocument || pointer.document || document;
+	const path = eventPath(target, doc);
+	if (!path.length) return null;
+	const scopes = path.filter(node => node.matches(dragScopeSelector));
+	const element = path.find(node => {
+		if (!node.matches("[draggable]") &&
+			!(node.position?._positionController && node.position.options?.draggable)) return false;
+		const handle = node.querySelector("[drag-handle]");
+		return !handle || handle === target || handle.contains(target);
+	});
+	if (!element && !scopes.length) return null;
+	return {
+		pointer,
+		path,
+		scopes,
+		element,
+		needsSnappable: scopes.length > 0 || path.some(node => node.matches("[droppable-query], [snappable-query], [position-reference]"))
+	};
+}
+
+async function initiateDrag(event) {
+	if (!isTopLevel || initiatedEvents.has(event)) return;
+	const resolved = resolveDrag(event);
+	if (!resolved) return;
+	initiatedEvents.add(event);
+	const { pointer } = resolved;
+	const controller = new AbortController();
+	let released = false;
+	const release = () => { released = true; controller.abort(); };
+	for (const type of ["mouseup", "touchend", "touchcancel"])
+		document.addEventListener(type, release, { capture: true, once: true, signal: controller.signal });
+
+	try {
+		const [draggable, snappable] = await Promise.all([
+			loadDraggable(),
+			resolved.needsSnappable ? loadSnappable() : Promise.resolve(null)
+		]);
+		if (released || !draggable) return;
+		if (snappable && resolved.scopes.length) {
+			snappable.initScopes(resolved.scopes);
+			for (const scope of resolved.scopes) {
+				if (scope.positionDragDelegation?.(pointer)) return;
+			}
+		}
+		if (!resolved.element) return;
+		const position = draggable.initElement(resolved.element, {
+			draggable: true,
+			dragScope: null,
+			delegated: false,
+			dragType: "draggable"
+		});
+		Object.assign(position.options, {
+			draggable: true,
+			dragScope: null,
+			delegated: false,
+			dragType: "draggable"
+		});
+		pointer.__positionDelegated = false;
+		pointer.__positionHandled = true;
+		position._handlePointerDown(pointer);
+	} catch (error) {
+		reportError(resolved.element, error, "draggable");
+	} finally {
+		controller.abort();
+	}
+}
+
+if (isTopLevel) {
+	document.addEventListener("mousedown", initiateDrag, true);
+	document.addEventListener("touchstart", initiateDrag, { capture: true, passive: false });
 }
 
 function reportError(element, error, feature) {
