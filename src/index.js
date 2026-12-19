@@ -4,8 +4,6 @@ import "./index.css";
 
 const isTopLevel = window === window.top;
 
-const draggableSelector = "[draggable], [draggable-query], [clonable-query]";
-const snappableSelector = "[droppable-query], [snappable-query], [position-reference]";
 const placementSelector = "[position-query], [position-element], [position-events], [position-box]";
 const dragScopeSelector = [
 	"[droppable-query][draggable-query]",
@@ -154,35 +152,28 @@ function reportError(element, error, feature) {
 	}));
 }
 
-function loadForMutation({ target, attributeName }) {
-	if (target?.matches?.(draggableSelector) || attributeName === "draggable")
-		loadDraggable().catch(error => reportError(target, error, "draggable"));
-	if (target?.matches?.(snappableSelector) || ["draggable-query", "clonable-query", "droppable-query", "snappable-query", "position-reference"].includes(attributeName))
-		loadSnappable().catch(error => reportError(target, error, "snappable"));
-	if (target?.matches?.(placementSelector) || ["position-query", "position-element", "position-events", "position-box"].includes(attributeName))
-		loadPlacement().catch(error => reportError(target, error, "placement"));
+function loadForMutation({ target }) {
+	loadPlacement().catch(error => reportError(target, error, "placement"));
 }
 
 if (isTopLevel) observer.init([
 	{
 		name: "CoCreatePositionLoaderAddedNodes",
 		types: ["addedNodes"],
-		selector: [draggableSelector, snappableSelector, placementSelector].join(", "),
+		selector: placementSelector,
 		callback: loadForMutation
 	},
 	{
 		name: "CoCreatePositionLoaderAttributes",
 		types: ["attributes"],
-		attributeFilter: ["draggable", "draggable-query", "clonable-query", "droppable-query", "snappable-query", "position-reference", "position-query", "position-element", "position-events", "position-box"],
-		selector: [draggableSelector, snappableSelector, placementSelector].join(", "),
+		attributeFilter: ["position-query", "position-element", "position-events", "position-box"],
+		selector: placementSelector,
 		callback: loadForMutation
 	}
 ]);
 
 function start() {
 	if (!isTopLevel) return;
-	if (document.querySelector(draggableSelector)) loadDraggable().catch(() => {});
-	if (document.querySelector(snappableSelector)) loadSnappable().catch(() => {});
 	if (document.querySelector(placementSelector)) loadPlacement().catch(() => {});
 }
 
