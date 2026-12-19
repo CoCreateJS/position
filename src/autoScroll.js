@@ -1,4 +1,4 @@
-import { dispatch, normalizeEvent } from "./helpers/events.js";
+import { dispatch } from "./helpers/events.js";
 
 const edgeSize = 48;
 const maximumSpeed = 800;
@@ -74,7 +74,7 @@ export function createAutoScroll({ element, isActive, onScroll, onCancel }) {
 	const view = rootDocument.defaultView;
 	const controller = new AbortController();
 	const documents = new Set();
-	let pointer = null, sourcePoint = null, animation = null, previousTime = null;
+	let pointer = null, animation = null, previousTime = null;
 	let scrollTarget = null, remainder = 0, direction = 0, stopped = false;
 
 	function update(point) {
@@ -86,7 +86,6 @@ export function createAutoScroll({ element, isActive, onScroll, onCancel }) {
 			current = toParent(current, frame);
 		}
 		pointer = current;
-		sourcePoint = point;
 	}
 
 	function stop() {
@@ -96,7 +95,6 @@ export function createAutoScroll({ element, isActive, onScroll, onCancel }) {
 		if (animation !== null) view.cancelAnimationFrame(animation);
 		animation = null;
 		pointer = null;
-		sourcePoint = null;
 		documents.clear();
 	}
 
@@ -111,9 +109,8 @@ export function createAutoScroll({ element, isActive, onScroll, onCancel }) {
 		documents.add(document);
 		const options = { capture: true, signal: controller.signal };
 		const move = event => {
-			const context = normalizeEvent(event);
-			const point = context.touches?.[0] || context;
-			update({ x: point.clientX, y: point.clientY, document: context.document || document });
+			const point = event.touches?.[0] || event;
+			update({ x: point.clientX, y: point.clientY, document });
 		};
 		document.addEventListener("mousemove", move, options);
 		document.addEventListener("touchmove", move, options);
@@ -127,11 +124,19 @@ export function createAutoScroll({ element, isActive, onScroll, onCancel }) {
 	}
 
 	function targetsAt(point) {
+		watch(point.document);
 		const targets = [];
 		const target = point.document.elementsFromPoint(point.x, point.y).find(node =>
 			node !== element && !element.contains(node) &&
 			!node.closest(".position-moving-preview, [position-marker]"));
 		if (!target) return targets;
+		if (target.localName === "iframe") {
+			try {
+				const document = target.contentDocument;
+				if (document?.documentElement)
+					targets.push(...targetsAt(toChild(point, target, document)));
+			} catch { /* Cross-origin frames keep their own scrolling boundary. */ }
+		}
 		targets.push({ ...point, element: target });
 		return targets;
 	}
@@ -175,7 +180,7 @@ export function createAutoScroll({ element, isActive, onScroll, onCancel }) {
 		const elapsed = previousTime === null ? 1 / 60 : Math.min(time - previousTime, 32) / 1000;
 		previousTime = time;
 		if (pointer) {
-			const scrolling = findScroll(targetsAt(sourcePoint));
+			const scrolling = findScroll(targetsAt(pointer));
 			if (scrolling) {
 				const { node, velocity } = scrolling;
 				if (scrollTarget !== node || direction !== Math.sign(velocity)) remainder = 0;
@@ -187,7 +192,7 @@ export function createAutoScroll({ element, isActive, onScroll, onCancel }) {
 				const before = node.scrollTop;
 				if (amount) node.scrollBy({ top: amount, left: 0, behavior: "instant" });
 				if (node.scrollTop !== before) {
-					const reference = targetsAt(sourcePoint)[0];
+					const reference = targetsAt(pointer)[0];
 					let ownerPoint = pointer;
 					for (const frame of [...ownerFrames].reverse())
 						ownerPoint = toChild(ownerPoint, frame, frame.contentDocument);
@@ -201,6 +206,7 @@ export function createAutoScroll({ element, isActive, onScroll, onCancel }) {
 		if (!stopped) animation = view.requestAnimationFrame(tick);
 	}
 
+	watch(rootDocument);
 	watch(ownerDocument);
 	animation = view.requestAnimationFrame(tick);
 	return { update, stop };
