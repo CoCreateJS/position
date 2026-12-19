@@ -446,7 +446,10 @@ position.prototype = {
                     this._persistFreeDragPosition();
             }
             this._finishMoving();
-            if (cancelled) this._restoreOriginalStyle();
+            if (cancelled) {
+                if (this.originalStyle?.present) this.el.setAttribute("style", this.originalStyle.value);
+                else this.el.removeAttribute("style");
+            }
             else this._completeSnappableDrop?.(false);
         } finally {
             if (this.dragPreviewStarted) this._finishMoving();
