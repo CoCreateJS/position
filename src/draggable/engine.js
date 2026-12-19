@@ -284,10 +284,8 @@ position.prototype = {
             this.autoScroll = createAutoScroll({
                 element: this.el,
                 isActive: () => this.clickedInfo === drag && drag.isMoving,
-                onScroll: (pointer, reference) => {
-
-                    this._onMove(pointer, reference);
-                },
+                needsReference: () => !!this._usesPositionReference?.(),
+                onScroll: (pointer, reference) => this._onMove(pointer, reference),
                 onCancel: () => this._onUp(null, true)
             });
             this.autoScroll.update(this.previewPoint);

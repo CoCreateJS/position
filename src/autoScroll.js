@@ -43,7 +43,7 @@ function edgeVelocity(point, rect) {
 }
 
 /** Scroll the containers under an active drag pointer, including same-origin frames. */
-export function createAutoScroll({ element, isActive, onScroll, onCancel }) {
+export function createAutoScroll({ element, isActive, needsReference = () => true, onScroll, onCancel }) {
 	const ownerDocument = element.ownerDocument;
 	const rootDocument = topDocument(ownerDocument);
 	const view = rootDocument.defaultView;
@@ -142,8 +142,8 @@ export function createAutoScroll({ element, isActive, onScroll, onCancel }) {
 				const before = node.scrollTop;
 				if (amount) node.scrollBy({ top: amount, left: 0, behavior: "instant" });
 				if (node.scrollTop !== before) {
-					const reference = hitTest(pointer, element)[0];
-					if (reference) onScroll({ clientX: pointer.x, clientY: pointer.y, document: rootDocument }, reference);
+					const reference = needsReference() ? hitTest(pointer, element)[0] : undefined;
+					onScroll({ clientX: pointer.x, clientY: pointer.y, document: rootDocument }, reference);
 				}
 			} else {
 				scrollTarget = null;
