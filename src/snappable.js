@@ -1,6 +1,6 @@
 import observer from "@cocreate/observer";
 import { queryElements } from "@cocreate/utils";
-import { rectToDocument, topDocument } from "./helpers/coordinates.js";
+import { topDocument } from "./helpers/coordinates.js";
 import Position from "./draggable/engine.js";
 import { initElement } from "./draggable.js";
 
@@ -206,8 +206,7 @@ const snappableMethods = {
 				(doc.body || doc.documentElement).appendChild(overlay);
 				this.frameOverlays.push(overlay);
 			}
-			const rect = rectToDocument(frame.getBoundingClientRect(), frame.ownerDocument, doc);
-			if (!rect) continue;
+			const rect = frame.getBoundingClientRect();
 			Object.assign(overlay.style, {
 				left: `${rect.left}px`, top: `${rect.top}px`,
 				width: `${rect.width}px`, height: `${rect.height}px`
