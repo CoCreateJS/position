@@ -72,11 +72,17 @@ export function hitTest(point, excludedElement) {
 	let current = point;
 	while (current?.document) {
 		const elements = current.document.elementsFromPoint(current.x, current.y);
-		const overlay = elements.find(element => element.__positionFrame);
-		const target = elements.find(element => !element.__positionFrame &&
-			!element.closest(".position-moving-preview, [position-marker]") &&
-			element !== excludedElement && !excludedElement?.contains(element));
-		const frame = overlay?.__positionFrame || (target?.localName === "iframe" ? target : null);
+		let target, frame;
+		for (const element of elements) {
+			if (element.__positionFrame) {
+				frame = element.__positionFrame;
+				break;
+			}
+			if (!target && element !== excludedElement && !excludedElement?.contains(element) &&
+				!element.closest(".position-moving-preview, [position-marker]"))
+				target = element;
+		}
+		frame ||= target?.localName === "iframe" ? target : null;
 		if (frame) {
 			hits.push({ ...current, element: frame });
 			try {
