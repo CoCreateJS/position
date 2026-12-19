@@ -262,7 +262,7 @@ position.prototype = {
             width: [style.getPropertyValue("--position-moving-width"), style.getPropertyPriority("--position-moving-width")],
             height: [style.getPropertyValue("--position-moving-height"), style.getPropertyPriority("--position-moving-height")]
         };
-        this._createFrameOverlays?.();
+        // Experimental checkpoint: rely on native and relayed pointer events.
     },
 
     _onMove: function (e, reference) {
