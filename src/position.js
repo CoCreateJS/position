@@ -2,6 +2,7 @@ import observer from "@cocreate/observer";
 import { queryElements } from "@cocreate/utils";
 import { resolveEventOperator } from "./eventOperator.js";
 import { dispatch } from "./helpers/events.js";
+import { documentPath, rectToDocument } from "./helpers/coordinates.js";
 
 const placementStates = new WeakMap();
 const triggerElements = new WeakMap();
@@ -133,7 +134,7 @@ function place(element, anchor, options = {}) {
 		unplace(element);
 		state.anchor = anchor;
 		state.boxType = boxType;
-		state.documents = getDocumentChain(anchorDocument, targetDocument);
+		state.documents = documentPath(anchorDocument, targetDocument) || [];
 		state.update = () => {
 			if (state.frame) return;
 			const view = targetDocument.defaultView;
@@ -192,45 +193,10 @@ function place(element, anchor, options = {}) {
 	return true;
 }
 
-function mapRectToDocument(rect, sourceDocument, targetDocument) {
-	let document = sourceDocument;
-	if (!document || !targetDocument) return null;
-	while (document !== targetDocument) {
-		const frame = document.defaultView?.frameElement;
-		if (!frame) return null;
-		const frameRect = frame.getBoundingClientRect();
-		const scaleX = frame.offsetWidth ? frameRect.width / frame.offsetWidth : 1;
-		const scaleY = frame.offsetHeight ? frameRect.height / frame.offsetHeight : 1;
-		rect = {
-			left: frameRect.left + (frame.clientLeft + rect.left) * scaleX,
-			top: frameRect.top + (frame.clientTop + rect.top) * scaleY,
-			right: frameRect.left + (frame.clientLeft + rect.right) * scaleX,
-			bottom: frameRect.top + (frame.clientTop + rect.bottom) * scaleY,
-			width: rect.width * scaleX,
-			height: rect.height * scaleY
-		};
-		document = frame.ownerDocument;
-	}
-	return rect;
-}
-
-function getDocumentChain(sourceDocument, targetDocument) {
-	const documents = [];
-	let document = sourceDocument;
-	while (document) {
-		documents.push(document);
-		if (document === targetDocument) return documents;
-		const frame = document.defaultView?.frameElement;
-		if (!frame) break;
-		document = frame.ownerDocument;
-	}
-	return documents;
-}
-
 function getRectInDocument(target, targetDocument) {
 	const sourceDocument = target.ownerDocument ||
 		target.startContainer?.ownerDocument || target.commonAncestorContainer?.ownerDocument;
-	return mapRectToDocument(target.getBoundingClientRect(), sourceDocument, targetDocument);
+	return rectToDocument(target.getBoundingClientRect(), sourceDocument, targetDocument);
 }
 
 function getElementBoxInDocument(element, targetDocument) {
@@ -241,7 +207,7 @@ function getElementBoxInDocument(element, targetDocument) {
 	const top = rect.top - margin("marginTop");
 	const right = rect.right + margin("marginRight");
 	const bottom = rect.bottom + margin("marginBottom");
-	return mapRectToDocument({ left, top, right, bottom, width: right - left, height: bottom - top },
+	return rectToDocument({ left, top, right, bottom, width: right - left, height: bottom - top },
 		element.ownerDocument, targetDocument);
 }
 
@@ -263,7 +229,7 @@ function getTextBoxInDocument(element, targetDocument) {
 	const top = Math.min(...rects.map(rect => rect.top));
 	const right = Math.max(...rects.map(rect => rect.right));
 	const bottom = Math.max(...rects.map(rect => rect.bottom));
-	return mapRectToDocument({ left, top, right, bottom, width: right - left, height: bottom - top },
+	return rectToDocument({ left, top, right, bottom, width: right - left, height: bottom - top },
 		document, targetDocument);
 }
 

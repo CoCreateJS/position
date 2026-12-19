@@ -1,20 +1,8 @@
 import { dispatch, normalizeEvent } from "../helpers/events.js";
+import { pointToDocument, rectToDocument, topDocument } from "../helpers/coordinates.js";
 import { hasSelection } from "@cocreate/utils";
 
 let autoScrollPromise;
-
-function mapPointToTop(doc, x, y) {
-	while (doc?.defaultView?.frameElement) {
-		const frame = doc.defaultView.frameElement;
-		const rect = frame.getBoundingClientRect();
-		const scaleX = frame.offsetWidth ? rect.width / frame.offsetWidth : 1;
-		const scaleY = frame.offsetHeight ? rect.height / frame.offsetHeight : 1;
-		x = rect.left + (frame.clientLeft + x) * scaleX;
-		y = rect.top + (frame.clientTop + y) * scaleY;
-		doc = frame.ownerDocument;
-	}
-	return { x, y, document: doc };
-}
 
 function loadAutoScroll() {
     autoScrollPromise ||= import(/* webpackChunkName: "position-auto-scroll" */ "../autoScroll.js")
@@ -126,19 +114,19 @@ position.prototype = {
     _dragEventContext: function (event, pointer) {
         const context = normalizeEvent(event);
         const sourceDocument = context.document || document;
-        const point = mapPointToTop(sourceDocument, pointer.clientX, pointer.clientY);
+        const point = pointToDocument({ x: pointer.clientX, y: pointer.clientY, document: sourceDocument }, topDocument(sourceDocument));
         const reference = this._getFrameReference?.(event, pointer) || {
             x: pointer.clientX,
             y: pointer.clientY,
             document: sourceDocument,
-            element: event.detail?.target
+            element: context.target
         };
-        return { pointer: { clientX: point.x, clientY: point.y, document: point.document }, reference };
+        return { pointer: { clientX: point?.x, clientY: point?.y, document: point?.document }, reference };
     },
 
     _handlePointerDown: function (event) {
         const delegated = !!event.__positionDelegated;
-        const pointerEvent = normalizeEvent(event);
+        const pointerEvent = event?.originalEvent && "document" in event ? event : normalizeEvent(event);
         if (pointerEvent.which > 1) return;
         if (!delegated) {
             if (this._shouldDelegateDrag?.()) return;
@@ -243,26 +231,15 @@ position.prototype = {
         this.dragOriginRect = this.el.getBoundingClientRect();
         this.dragStartClientX = e.clientX;
         this.dragStartClientY = e.clientY;
-        const sourceDocument = this.el.ownerDocument;
+        const sourceDocument = e.document || this.el.ownerDocument;
         this.dragSourceFrame = sourceDocument.defaultView?.frameElement || null;
-        this.dragPreviewDocument = sourceDocument;
-        this.dragPreviewRect = this.dragOriginRect;
-        this.dragPreviewOffset = null;
-        if (this.dragSourceFrame) {
-			const topLeft = mapPointToTop(sourceDocument, this.dragOriginRect.left, this.dragOriginRect.top);
-			const bottomRight = mapPointToTop(sourceDocument, this.dragOriginRect.right, this.dragOriginRect.bottom);
-			const pointer = mapPointToTop(sourceDocument, this.dragStartClientX, this.dragStartClientY);
-			this.dragPreviewDocument = pointer.document;
-			this.dragPreviewRect = {
-				left: topLeft.x,
-				top: topLeft.y,
-				width: bottomRight.x - topLeft.x,
-				height: bottomRight.y - topLeft.y
-			};
-			this.dragPreviewOffset = { x: pointer.x - topLeft.x, y: pointer.y - topLeft.y };
-		}
+        this.dragPreviewDocument = topDocument(sourceDocument);
+        this.dragPreviewRect = rectToDocument(this.dragOriginRect, sourceDocument, this.dragPreviewDocument) || this.dragOriginRect;
+        const previewPoint = pointToDocument({ x: this.dragStartClientX, y: this.dragStartClientY, document: sourceDocument }, this.dragPreviewDocument);
+        this.previewPoint = previewPoint;
+        this.dragPreviewOffset = previewPoint && { x: previewPoint.x - this.dragPreviewRect.left, y: previewPoint.y - this.dragPreviewRect.top };
         this.dragOriginOffsetParent = this.el.offsetParent || this.el.parentElement;
-        const computed = getComputedStyle(this.el);
+        const computed = sourceDocument.defaultView.getComputedStyle(this.el);
         this.dragOriginPosition = computed.position;
         this.dragOriginLeft = parseFloat(computed.left) || 0;
         this.dragOriginTop = parseFloat(computed.top) || 0;
@@ -280,6 +257,7 @@ position.prototype = {
     },
 
     _onMove: function (e, reference) {
+        this.previewPoint = { x: e.clientX, y: e.clientY, document: e.document || topDocument(this.el.ownerDocument) };
         const pointerDocument = reference?.document ?? e.document ?? this.el.ownerDocument;
         this.autoScrollPointer = {
             x: reference?.x ?? e.clientX,
@@ -294,7 +272,8 @@ position.prototype = {
             pointerDocument,
             reference?.element
         );
-        this.__getBoundStatus(e)
+        const ownerPoint = pointToDocument({ x: e.clientX, y: e.clientY, document: e.document || topDocument(this.el.ownerDocument) }, this.el.ownerDocument);
+        if (ownerPoint) this.__getBoundStatus({ ...e, clientX: ownerPoint.x, clientY: ownerPoint.y });
         this.__animate();
     },
 
@@ -374,8 +353,10 @@ position.prototype = {
     _moveDragPreview: function () {
         if (!this.clickedInfo) return;
         const offset = this.dragPreviewOffset || this.clickedInfo;
-        const left = this.point.clientX - offset.x;
-        const top = this.point.clientY - offset.y;
+        const previewPoint = pointToDocument(this.previewPoint, this.dragPreviewDocument || this.el.ownerDocument);
+        if (!previewPoint) return;
+        const left = previewPoint.x - offset.x;
+        const top = previewPoint.y - offset.y;
         if (this.dragGhostEl) {
             this.dragGhostEl.style.left = left + "px";
             this.dragGhostEl.style.top = top + "px";
@@ -448,7 +429,8 @@ position.prototype = {
             return;
         }
         if (e) {
-            this.__getBoundStatus(e);
+            const ownerPoint = pointToDocument({ x: e.clientX, y: e.clientY, document: e.document || topDocument(this.el.ownerDocument) }, this.el.ownerDocument);
+            if (ownerPoint) this.__getBoundStatus({ ...e, clientX: ownerPoint.x, clientY: ownerPoint.y });
         }
         this._finishSnappableReference?.(e, reference);
         if (this.clickedInfo.isMoving && !this.dropQuerySelector &&

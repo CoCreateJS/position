@@ -1,31 +1,9 @@
 import { dispatch } from "./helpers/events.js";
+import { pointToDocument, topDocument } from "./helpers/coordinates.js";
 
 const edgeSize = 48;
 const maximumSpeed = 800;
 const scrollOverflow = /^(auto|scroll|overlay)$/;
-
-function parentFrame(document) {
-	try { return document.defaultView?.frameElement || null; }
-	catch { return null; }
-}
-
-function toParent(point, frame) {
-	const rect = frame.getBoundingClientRect();
-	return {
-		document: frame.ownerDocument,
-		x: rect.left + (frame.clientLeft + point.x) * (frame.offsetWidth ? rect.width / frame.offsetWidth : 1),
-		y: rect.top + (frame.clientTop + point.y) * (frame.offsetHeight ? rect.height / frame.offsetHeight : 1)
-	};
-}
-
-function toChild(point, frame, document) {
-	const rect = frame.getBoundingClientRect();
-	return {
-		document,
-		x: (point.x - rect.left) / (frame.offsetWidth ? rect.width / frame.offsetWidth : 1) - frame.clientLeft,
-		y: (point.y - rect.top) / (frame.offsetHeight ? rect.height / frame.offsetHeight : 1) - frame.clientTop
-	};
-}
 
 function viewport(document) {
 	return {
@@ -67,10 +45,7 @@ function edgeVelocity(point, rect) {
 /** Scroll the containers under an active drag pointer, including same-origin frames. */
 export function createAutoScroll({ element, isActive, onScroll, onCancel }) {
 	const ownerDocument = element.ownerDocument;
-	let rootDocument = ownerDocument;
-	const ownerFrames = [];
-	for (let frame; (frame = parentFrame(rootDocument)); rootDocument = frame.ownerDocument)
-		ownerFrames.push(frame);
+	const rootDocument = topDocument(ownerDocument);
 	const view = rootDocument.defaultView;
 	const controller = new AbortController();
 	let pointer = null, animation = null, previousTime = null;
@@ -78,13 +53,7 @@ export function createAutoScroll({ element, isActive, onScroll, onCancel }) {
 
 	function update(point) {
 		if (stopped || !Number.isFinite(point?.x) || !Number.isFinite(point?.y)) return;
-		let current = point;
-		while (current.document !== rootDocument) {
-			const frame = parentFrame(current.document);
-			if (!frame) return;
-			current = toParent(current, frame);
-		}
-		pointer = current;
+		pointer = pointToDocument(point, rootDocument);
 	}
 
 	function stop() {
@@ -111,8 +80,10 @@ export function createAutoScroll({ element, isActive, onScroll, onCancel }) {
 		if (target.localName === "iframe") {
 			try {
 				const document = target.contentDocument;
-				if (document?.documentElement)
-					targets.push(...targetsAt(toChild(point, target, document)));
+				if (document?.documentElement) {
+					const childPoint = pointToDocument(point, document);
+					if (childPoint) targets.push(...targetsAt(childPoint));
+				}
 			} catch { /* Cross-origin frames keep their own scrolling boundary. */ }
 		}
 		targets.push({ ...point, element: target });
@@ -154,7 +125,7 @@ export function createAutoScroll({ element, isActive, onScroll, onCancel }) {
 	function scrollFrame(time) {
 		animation = null;
 		if (stopped || !isActive()) return stop();
-		if (!element.isConnected || ownerFrames.some(frame => !frame.isConnected)) return cancel();
+		if (!element.isConnected) return cancel();
 		const elapsed = previousTime === null ? 1 / 60 : Math.min(time - previousTime, 32) / 1000;
 		previousTime = time;
 		if (pointer) {
@@ -171,10 +142,8 @@ export function createAutoScroll({ element, isActive, onScroll, onCancel }) {
 				if (amount) node.scrollBy({ top: amount, left: 0, behavior: "instant" });
 				if (node.scrollTop !== before) {
 					const reference = targetsAt(pointer)[0];
-					let ownerPoint = pointer;
-					for (const frame of [...ownerFrames].reverse())
-						ownerPoint = toChild(ownerPoint, frame, frame.contentDocument);
-					if (reference) onScroll({ clientX: ownerPoint.x, clientY: ownerPoint.y }, reference);
+					const ownerPoint = pointToDocument(pointer, ownerDocument);
+					if (reference && ownerPoint) onScroll({ clientX: ownerPoint.x, clientY: ownerPoint.y, document: ownerDocument }, reference);
 				}
 			} else {
 				scrollTarget = null;

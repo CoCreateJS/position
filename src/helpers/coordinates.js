@@ -1,0 +1,83 @@
+function frameFor(document) {
+	try { return document?.defaultView?.frameElement || null; }
+	catch { return null; }
+}
+
+export function topDocument(document) {
+	let frame;
+	while ((frame = frameFor(document))) document = frame.ownerDocument;
+	return document;
+}
+
+export function documentPath(sourceDocument, targetDocument) {
+	if (!sourceDocument || !targetDocument) return null;
+	const sourcePath = [];
+	for (let document = sourceDocument; document;) {
+		sourcePath.push(document);
+		if (document === targetDocument) return sourcePath;
+		const frame = frameFor(document);
+		document = frame?.ownerDocument || null;
+	}
+	const targetPath = [];
+	for (let document = targetDocument; document;) {
+		targetPath.push(document);
+		if (sourcePath.includes(document)) {
+			const common = targetPath.pop();
+			return [...sourcePath.slice(0, sourcePath.indexOf(common) + 1), ...targetPath.reverse()];
+		}
+		const frame = frameFor(document);
+		document = frame?.ownerDocument || null;
+	}
+	return null;
+}
+
+function throughFrame(point, frame, toChild) {
+	const rect = frame.getBoundingClientRect();
+	const scaleX = frame.offsetWidth ? rect.width / frame.offsetWidth : 1;
+	const scaleY = frame.offsetHeight ? rect.height / frame.offsetHeight : 1;
+	return toChild ? {
+		x: (point.x - rect.left) / scaleX - frame.clientLeft,
+		y: (point.y - rect.top) / scaleY - frame.clientTop
+	} : {
+		x: rect.left + (frame.clientLeft + point.x) * scaleX,
+		y: rect.top + (frame.clientTop + point.y) * scaleY
+	};
+}
+
+function translate(point, path) {
+	let document = point.document;
+	for (let index = 1; index < path.length; index++) {
+		const next = path[index];
+		const frame = frameFor(document);
+		if (next === frame?.ownerDocument) {
+			point = { ...throughFrame(point, frame, false), document: next };
+		} else {
+			const frame = frameFor(next);
+			if (frame?.ownerDocument !== document) return null;
+			point = { ...throughFrame(point, frame, true), document: next };
+		}
+		document = next;
+	}
+	return point;
+}
+
+export function pointToDocument(point, targetDocument) {
+	if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
+	const path = documentPath(point.document, targetDocument);
+	return path && translate({ ...point }, path);
+}
+
+export function rectToDocument(rect, sourceDocument, targetDocument) {
+	if (!rect) return null;
+	const path = documentPath(sourceDocument, targetDocument);
+	if (!path) return null;
+	const topLeft = translate({ x: rect.left, y: rect.top, document: sourceDocument }, path);
+	const bottomRight = translate({ x: rect.right ?? rect.left + rect.width,
+		y: rect.bottom ?? rect.top + rect.height, document: sourceDocument }, path);
+	if (!topLeft || !bottomRight) return null;
+	return {
+		left: topLeft.x, top: topLeft.y, right: bottomRight.x, bottom: bottomRight.y,
+		x: topLeft.x, y: topLeft.y, width: bottomRight.x - topLeft.x,
+		height: bottomRight.y - topLeft.y, document: targetDocument
+	};
+}

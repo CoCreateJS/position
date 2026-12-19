@@ -193,6 +193,7 @@ test('a relayed event from a child document initiates through the top-level runt
         await page.evaluate(() => {
             const frame = document.createElement('iframe');
             frame.id = 'frame';
+            frame.style.cssText = 'position:absolute;left:100px;top:100px;width:300px;height:200px;border:8px solid;transform:scale(1.5);transform-origin:top left';
             frame.srcdoc = '<!doctype html><body><div id="inside" draggable style="position:absolute;left:10px;top:10px;width:100px;height:40px"></div><script>window.pointerRegistrations=0;const add=Document.prototype.addEventListener;Document.prototype.addEventListener=function(type,...args){if(["mousedown","mousemove","mouseup","touchstart","touchmove","touchend","touchcancel"].includes(type))window.pointerRegistrations++;return add.call(this,type,...args)}</script></body>';
             document.body.append(frame);
         });
@@ -215,6 +216,22 @@ test('a relayed event from a child document initiates through the top-level runt
             const originalEvent = new frame.contentWindow.MouseEvent('mousemove', { bubbles: true, cancelable: true, buttons: 1, clientX: 90, clientY: 90 });
             frame.dispatchEvent(new CustomEvent('mousemove', { bubbles: true, cancelable: true,
                 detail: { target, document: doc, cursor: { x: 90, y: 90 }, originalEvent } }));
+        });
+        await page.waitForSelector('.position-moving-preview');
+        const preview = await page.locator('.position-moving-preview').boundingBox();
+        const expected = await page.evaluate(() => {
+            const frame = document.querySelector('#frame');
+            const rect = frame.getBoundingClientRect();
+            const scale = rect.width / frame.offsetWidth;
+            return { left: rect.left + (frame.clientLeft + 90) * scale - 15,
+                top: rect.top + (frame.clientTop + 90) * scale - 15 };
+        });
+        assert.ok(Math.abs(preview.x - expected.left) < 2, `preview x ${preview.x} should match ${expected.left}`);
+        assert.ok(Math.abs(preview.y - expected.top) < 2, `preview y ${preview.y} should match ${expected.top}`);
+        await page.evaluate(() => {
+            const frame = document.querySelector('#frame');
+            const doc = frame.contentDocument;
+            const target = doc.querySelector('#inside');
             frame.dispatchEvent(new CustomEvent('mouseup', { bubbles: true, cancelable: true,
                 detail: { target, document: doc, cursor: { x: 90, y: 90 }, originalEvent: new frame.contentWindow.MouseEvent('mouseup', { bubbles: true, clientX: 90, clientY: 90 }) } }));
         });

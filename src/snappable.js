@@ -1,6 +1,7 @@
 import observer from "@cocreate/observer";
 import { queryElements } from "@cocreate/utils";
 import { normalizeEvent } from "./helpers/events.js";
+import { pointToDocument } from "./helpers/coordinates.js";
 import Position from "./draggable/engine.js";
 import { initElement } from "./draggable.js";
 
@@ -194,14 +195,22 @@ const snappableMethods = {
 		const frame = event?.target?.__positionFrame;
 		if (!frame || !pointer || !Number.isFinite(pointer.clientX) || !Number.isFinite(pointer.clientY)) return null;
 		try {
-			const doc = frame.contentDocument;
-			if (!doc) return null;
-			const rect = frame.getBoundingClientRect();
-			const scaleX = frame.offsetWidth ? rect.width / frame.offsetWidth : 1;
-			const scaleY = frame.offsetHeight ? rect.height / frame.offsetHeight : 1;
-			const x = (pointer.clientX - rect.left) / scaleX - frame.clientLeft;
-			const y = (pointer.clientY - rect.top) / scaleY - frame.clientTop;
-			return { x, y, document: doc, element: doc.elementsFromPoint(x, y)[0] || null };
+			const sourceDocument = pointer.document || normalizeEvent(event).document || frame.ownerDocument;
+			let doc = frame.contentDocument;
+			let point = pointToDocument({ x: pointer.clientX, y: pointer.clientY, document: sourceDocument }, doc);
+			if (!point) return null;
+			let element = doc.elementsFromPoint(point.x, point.y)[0] || null;
+			while (element?.localName === "iframe") {
+				try {
+					const childDocument = element.contentDocument;
+					const childPoint = childDocument && pointToDocument(point, childDocument);
+					if (!childPoint) break;
+					doc = childDocument;
+					point = childPoint;
+					element = doc.elementsFromPoint(point.x, point.y)[0] || null;
+				} catch { break; }
+			}
+			return { x: point.x, y: point.y, document: doc, element };
 		} catch {
 			return null;
 		}
@@ -413,7 +422,7 @@ function initScopes(scopes) {
 
 		scope.positionDragDelegation = event => {
 			if (event.__positionHandled) return false;
-			const pointerEvent = normalizeEvent(event);
+			const pointerEvent = event;
 			const draggableQuery = scope.getAttribute("draggable-query");
 			const clonableQuery = scope.getAttribute("clonable-query");
 			const draggableMatches = new Set(draggableQuery ? queryElements({ element: scope, selector: draggableQuery }) : []);
