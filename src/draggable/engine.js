@@ -83,15 +83,11 @@ position.prototype = {
         if (!this.eventsInitialized) {
             this.eventsInitialized = true;
             const self = this;
-            this.iframe = this.el.querySelector('iframe')
-            if (this.iframe) {
-                this.iframe.addEventListener('load', function () {
-                    const iframeContent = self.iframe.contentDocument;
-                    iframeContent.addEventListener('mousedown', function (e) {
-                        self._selectElement(e.detail.element)
-                    })
-                });
-            }
+            this.el.addEventListener("mousedown", event => {
+                const context = normalizeEvent(event);
+                if (context.document && context.document !== this.el.ownerDocument)
+                    self._selectElement();
+            });
 
             this.__setRectInfo();
 
