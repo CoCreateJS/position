@@ -300,7 +300,7 @@ position.prototype = {
             y: reference?.y ?? e.clientY,
             document: pointerDocument
         };
-        this.autoScroll?.update(this.autoScrollPointer);
+        this.autoScroll?.update(this.previewPoint);
         this._startMoving(e);
         this._updateSnappableReference?.(
             reference?.x ?? e.clientX,
@@ -328,7 +328,7 @@ position.prototype = {
                 },
                 onCancel: () => this._onUp(null, true)
             });
-            this.autoScroll.update(this.autoScrollPointer);
+            this.autoScroll.update(this.previewPoint || this.autoScrollPointer);
         }).catch(error => {
             dispatch(this.el, "position-error", { error, feature: "auto-scroll" });
         });

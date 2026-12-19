@@ -49,11 +49,16 @@ export function createAutoScroll({ element, isActive, onScroll, onCancel }) {
 	const view = rootDocument.defaultView;
 	const controller = new AbortController();
 	let pointer = null, animation = null, previousTime = null;
+	let activeScroll = null;
 	let scrollTarget = null, remainder = 0, direction = 0, stopped = false;
 
 	function update(point) {
 		if (stopped || !Number.isFinite(point?.x) || !Number.isFinite(point?.y)) return;
-		pointer = pointToDocument(point, rootDocument);
+		const next = point.document === rootDocument ? point : pointToDocument(point, rootDocument);
+		if (!next) return;
+		if (pointer?.x === next.x && pointer?.y === next.y) return;
+		pointer = next;
+		activeScroll = null;
 	}
 
 	function stop() {
@@ -63,12 +68,20 @@ export function createAutoScroll({ element, isActive, onScroll, onCancel }) {
 		if (animation !== null) view.cancelAnimationFrame(animation);
 		animation = null;
 		pointer = null;
+		activeScroll = null;
 	}
 
 	function cancel() {
 		if (stopped) return;
 		stop();
 		onCancel();
+	}
+
+	function velocityFor(node, point) {
+		if (!node.isConnected) return 0;
+		const velocity = edgeVelocity(point, visibleRect(node, point.document));
+		return (velocity < 0 ? node.scrollTop > 0 : velocity > 0 &&
+			node.scrollTop < node.scrollHeight - node.clientHeight - 1) ? velocity : 0;
 	}
 
 	function findScroll(targets) {
@@ -86,10 +99,8 @@ export function createAutoScroll({ element, isActive, onScroll, onCancel }) {
 					overflow = document.defaultView.getComputedStyle(document.body).overflowY;
 				if (node === root ? /^(hidden|clip)$/.test(overflow) : !scrollOverflow.test(overflow)) continue;
 				if (node.scrollHeight <= node.clientHeight) continue;
-				const velocity = edgeVelocity(point, visibleRect(node, document));
-				if (velocity < 0 ? node.scrollTop > 0 : velocity > 0 &&
-					node.scrollTop < node.scrollHeight - node.clientHeight - 1)
-					return { node, velocity };
+				const velocity = velocityFor(node, point);
+				if (velocity) return { node, velocity, point };
 			}
 		}
 		return null;
@@ -110,7 +121,16 @@ export function createAutoScroll({ element, isActive, onScroll, onCancel }) {
 		const elapsed = previousTime === null ? 1 / 60 : Math.min(time - previousTime, 32) / 1000;
 		previousTime = time;
 		if (pointer) {
-			const scrolling = findScroll(hitTest(pointer, element));
+			let scrolling = activeScroll;
+			if (scrolling) {
+				const point = pointToDocument(pointer, scrolling.point.document);
+				const velocity = point && velocityFor(scrolling.node, point);
+				scrolling = velocity ? { ...scrolling, point, velocity } : null;
+			}
+			if (!scrolling) {
+				scrolling = findScroll(hitTest(pointer, element));
+			}
+			activeScroll = scrolling;
 			if (scrolling) {
 				const { node, velocity } = scrolling;
 				if (scrollTarget !== node || direction !== Math.sign(velocity)) remainder = 0;
@@ -123,8 +143,7 @@ export function createAutoScroll({ element, isActive, onScroll, onCancel }) {
 				if (amount) node.scrollBy({ top: amount, left: 0, behavior: "instant" });
 				if (node.scrollTop !== before) {
 					const reference = hitTest(pointer, element)[0];
-					const ownerPoint = pointToDocument(pointer, ownerDocument);
-					if (reference && ownerPoint) onScroll({ clientX: ownerPoint.x, clientY: ownerPoint.y, document: ownerDocument }, reference);
+					if (reference) onScroll({ clientX: pointer.x, clientY: pointer.y, document: rootDocument }, reference);
 				}
 			} else {
 				scrollTarget = null;
