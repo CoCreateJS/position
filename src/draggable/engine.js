@@ -427,25 +427,44 @@ position.prototype = {
     },
 
     _onUp: function (e, cancelled = false, reference) {
-        this.dragOverlay?.remove();
-        this.dragOverlay = null;
+        this._cancelPendingDragStart();
+        this._unbindDocumentDrag();
+        this.autoScroll?.stop();
+        this.autoScroll = null;
         if (this.dragSamplePending != null) cancelAnimationFrame(this.dragSamplePending);
         this.dragSamplePending = null;
         this.dragSample = null;
-        this.autoScroll?.stop();
-        this.autoScroll = null;
-        this._unbindDocumentDrag();
-        if (!this.clickedInfo) {
+        this.dragOverlay?.remove();
+        this.dragOverlay = null;
+        if (!this.clickedInfo?.isMoving || this.finishingDrag) return;
+        this.finishingDrag = true;
+        try {
+            if (!cancelled) {
+                this._resolveDragRelease(e, reference);
+                if (!this.dropQuerySelector &&
+                    !(this.snapQuerySelector && this.reference) && !this.isSnap)
+                    this._persistFreeDragPosition();
+            }
             this._finishMoving();
+            if (cancelled) this._restoreOriginalStyle();
+            else this._completeSnappableDrop?.(false);
+        } finally {
+            if (this.dragPreviewStarted) this._finishMoving();
             this._clearSnappableState?.();
-            return;
+            this.clickedInfo = null;
+            this.previewPoint = null;
+            this.finishingDrag = false;
         }
+        this.createEvent('element-moveend');
+    },
+
+    _resolveDragRelease: function (e, reference) {
         if (e) {
             const ownerPoint = pointToDocument({ x: e.clientX, y: e.clientY, document: e.document || document }, this.el.ownerDocument);
             if (ownerPoint) this.__getBoundStatus({ ...e, clientX: ownerPoint.x, clientY: ownerPoint.y });
         }
         this._finishSnappableReference?.(e, reference);
-        if (this.clickedInfo.isMoving && !this.dropQuerySelector &&
+        if (!this.dropQuerySelector &&
             !(this.snapQuerySelector && this.reference) && !this.isParked) {
             const snap_info = this._getViewportSnapArea();
 
@@ -465,21 +484,6 @@ position.prototype = {
             this._snapGhostProcess(ghost_info)
         }
 
-        if (this.clickedInfo.isMoving) {
-            if (!cancelled && !this.dropQuerySelector &&
-                !(this.snapQuerySelector && this.reference) && !this.isSnap)
-                this._persistFreeDragPosition();
-            this._finishMoving();
-            this._completeSnappableDrop?.(cancelled);
-        }
-
-        this._clearSnappableState?.();
-
-        if (this.clickedInfo.isMoving) {
-            this.createEvent('element-moveend');
-        }
-
-        this.clickedInfo = null;
     },
 
     __setBound: function (el, x, y, w, h) {
