@@ -61,8 +61,8 @@ test('point and rectangle translation round-trip through scaled, bordered, neste
             const siblingRectReturned = PositionCoordinates.rectToDocument(siblingRect, innerDoc, outerDoc);
             const topRect = PositionCoordinates.rectToDocument(innerDoc.querySelector('#target').getBoundingClientRect(), innerDoc, document);
             const overlay = document.createElement('div');
-            overlay.style.cssText = `position:fixed;left:${outer.getBoundingClientRect().left}px;top:${outer.getBoundingClientRect().top}px;width:${outer.getBoundingClientRect().width}px;height:${outer.getBoundingClientRect().height}px;z-index:2147483647`;
-            overlay.__positionFrame = outer;
+            overlay.className = 'position-drag-overlay';
+            overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647';
             document.body.append(overlay);
             const hits = PositionCoordinates.hitTest({ x: topRect.left + topRect.width / 2,
                 y: topRect.top + topRect.height / 2, document });

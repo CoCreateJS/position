@@ -277,7 +277,7 @@ test('nested Position runtime does not install start listeners or initialize con
     } finally { await page.close(); }
 });
 
-test('a dynamically inserted iframe uses one active overlay for drop and removes it after success', async () => {
+test('a dynamically inserted iframe keeps one viewport drag overlay through a cross-document drop', async () => {
     const page = await pageWithPosition();
     try {
         await page.evaluate(() => {
@@ -295,36 +295,30 @@ test('a dynamically inserted iframe uses one active overlay for drop and removes
             scope.append(frame);
         });
         await page.waitForFunction(() => document.querySelector('#dynamic-frame').contentDocument?.querySelector('#inner-frame')?.contentDocument?.querySelector('.drop'));
-        assert.equal(await page.locator('.position-iframe-overlay').count(), 0);
+        assert.equal(await page.locator('.position-drag-overlay').count(), 0);
         await page.locator('#overlay-source').hover();
         await page.mouse.down();
         await page.waitForFunction(() => document.querySelector('#overlay-source').position?.clickedInfo?.isMoving);
-        await page.waitForFunction(() => document.querySelectorAll('.position-iframe-overlay').length === 1);
-        const frameBox = await page.locator('#dynamic-frame').boundingBox();
-        const overlayBox = await page.locator('.position-iframe-overlay').boundingBox();
-        assert.ok(Math.abs(frameBox.x - overlayBox.x) < 1 && Math.abs(frameBox.y - overlayBox.y) < 1);
+        await page.waitForFunction(() => document.querySelectorAll('.position-drag-overlay').length === 1);
+        const overlayBox = await page.locator('.position-drag-overlay').boundingBox();
+        assert.deepEqual({ width: overlayBox.width, height: overlayBox.height }, page.viewportSize());
         await page.evaluate(() => {
             window.scrollTo(0, 40);
             document.querySelector('#dynamic-frame').style.left = '250px';
             window.dispatchEvent(new Event('resize'));
         });
-        await page.waitForFunction(() => {
-            const frame = document.querySelector('#dynamic-frame');
-            const overlay = document.querySelector('.position-iframe-overlay');
-            return Math.abs(frame.getBoundingClientRect().left - overlay.getBoundingClientRect().left) < 1 &&
-                Math.abs(frame.getBoundingClientRect().top - overlay.getBoundingClientRect().top) < 1;
-        });
+        assert.equal(await page.locator('.position-drag-overlay').count(), 1);
         const dropBox = await page.frameLocator('#dynamic-frame').frameLocator('#inner-frame').locator('.drop').boundingBox();
         await page.mouse.move(dropBox.x + 80, dropBox.y + 80, { steps: 5 });
         await page.waitForFunction(() => document.querySelector('#overlay-source').position.reference?.document ===
             document.querySelector('#dynamic-frame').contentDocument.querySelector('#inner-frame').contentDocument);
         await page.mouse.up();
         await page.waitForFunction(() => document.querySelector('#dynamic-frame').contentDocument.querySelector('#inner-frame').contentDocument.querySelector('#overlay-source'));
-        assert.equal(await page.locator('.position-iframe-overlay').count(), 0);
+        assert.equal(await page.locator('.position-drag-overlay').count(), 0);
     } finally { await page.close(); }
 });
 
-test('iframe overlays are removed when an active drag is cancelled', async () => {
+test('the drag overlay is removed when an active iframe drag is cancelled', async () => {
     const page = await pageWithPosition();
     try {
         await page.evaluate(() => {
@@ -341,9 +335,9 @@ test('iframe overlays are removed when an active drag is cancelled', async () =>
         await page.waitForFunction(() => document.querySelector('#frame').contentDocument?.querySelector('.drop'));
         await page.locator('#cancel-source').hover();
         await page.mouse.down();
-        await page.waitForFunction(() => document.querySelectorAll('.position-iframe-overlay').length === 1);
+        await page.waitForFunction(() => document.querySelectorAll('.position-drag-overlay').length === 1);
         await page.evaluate(() => window.dispatchEvent(new Event('blur')));
-        await page.waitForFunction(() => document.querySelectorAll('.position-iframe-overlay').length === 0);
+        await page.waitForFunction(() => document.querySelectorAll('.position-drag-overlay').length === 0);
         assert.equal(await page.locator('.position-moving-preview').count(), 0);
     } finally { await page.close(); }
 });
@@ -418,7 +412,7 @@ test('nested iframe source drops into the top document through Elements relays a
             window.nestedSource.position.reference.element.id === 'parent-drop');
         await page.mouse.up();
         await page.waitForFunction(() => document.querySelector('#parent-drop').contains(window.nestedSource));
-        assert.equal(await page.locator('.position-iframe-overlay').count(), 0);
+        assert.equal(await page.locator('.position-drag-overlay').count(), 0);
     } finally { await page.close(); }
 });
 
@@ -449,6 +443,6 @@ test('a relayed source drops into a sibling iframe through the top-document over
         await page.evaluate(() => { window.siblingSource = document.querySelector('#source-frame').contentDocument.querySelector('#sibling-source'); });
         await page.mouse.up();
         await page.waitForFunction(() => document.querySelector('#target-frame').contentDocument.querySelector('.drop').contains(window.siblingSource));
-        assert.equal(await page.locator('.position-iframe-overlay').count(), 0);
+        assert.equal(await page.locator('.position-drag-overlay').count(), 0);
     } finally { await page.close(); }
 });

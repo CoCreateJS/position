@@ -96,7 +96,6 @@ async function fixture(run, { nested = false, clone = false, snap = false, empty
         }, { nested, clone, empty, snap });
         await page.addStyleTag({ url: origin + '/CoCreate-position.css' });
         await page.addScriptTag({ url: origin + '/CoCreate-position.js' });
-        await page.waitForFunction(() => !!document.querySelector('#scope').positionDragDelegation);
         await run(page, requests);
         assert.deepEqual(errors, []);
         assert.deepEqual(await page.evaluate(() => positionErrors), []);
