@@ -278,7 +278,7 @@ position.prototype = {
 
     _dragEventContext: function (event, pointer = event) {
         const doc = event.document || this.el.ownerDocument;
-        const reference = { x: pointer.clientX, y: pointer.clientY, document: doc, element: event.target };
+        const reference = { x: pointer.clientX, y: pointer.clientY, document: doc, element: event.detail?.target };
         const point = mapPointToTop(doc, reference.x, reference.y);
         return [{ clientX: point.x, clientY: point.y, document: doc, target: event.target }, reference];
     },
