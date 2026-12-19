@@ -46,7 +46,6 @@ function position(el, container, options) {
     this.reference = null;
 
     if (this.options.draggable) {
-        this._createSnapGhost(this.container?.getAttribute("data-ghost-class"));
         this.__setRectInfo();
         this._selectElement();
     }
@@ -442,6 +441,8 @@ position.prototype = {
             if (cancelled) this._restoreOriginalStyle();
             else this._completeSnappableDrop?.();
         } finally {
+            this.snapGhostEl?.remove();
+            this.snapGhostEl = null;
             if (this.dragPreviewStarted) this._finishMoving();
             this._clearSnappableState?.();
             this.clickedInfo = null;
@@ -650,20 +651,18 @@ position.prototype = {
     },
 
     _snapGhostProcess: function (info) {
-        this.snapGhostEl.style.left = info.x + 'px';
-        this.snapGhostEl.style.top = info.y + 'px';
-        this.snapGhostEl.style.width = info.w + 'px';
-        this.snapGhostEl.style.height = info.h + 'px';
-
-        if (info.type === "show") {
-            if (this.snapGhostEl.style.display === 'none') {
-                this.snapGhostEl.style.display = 'block'
-            }
-            this.snapGhostEl.style.opacity = 0.2;
-        } else {
-            this.snapGhostEl.setAttribute("style", "display: none;");
+        if (info.type !== "show") {
+            if (this.snapGhostEl) this.snapGhostEl.style.display = "none";
+            return;
         }
-        return;
+        if (!this.snapGhostEl) this._createSnapGhost(this.container?.getAttribute("data-ghost-class"));
+        const style = this.snapGhostEl.style;
+        style.left = info.x + "px";
+        style.top = info.y + "px";
+        style.width = info.w + "px";
+        style.height = info.h + "px";
+        style.display = "block";
+        style.opacity = 0.2;
     },
 
     _selectElement: function (el) {
