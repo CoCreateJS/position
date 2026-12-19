@@ -47,7 +47,7 @@ function position(el, container, options) {
 
     if (this.options.draggable) {
         this._createSnapGhost(this.container?.getAttribute("data-ghost-class"));
-        this._initEvent();
+        this.__setRectInfo();
         this._selectElement();
     }
 }
@@ -66,10 +66,6 @@ const INTERACTIVE_SELECTOR = [
 
 position.prototype = {
     constructor: position,
-
-    _initEvent: function () {
-        this.__setRectInfo();
-    },
 
     _handleDragEvent: function (event) {
         if (!this.clickedInfo?.isMoving) return;
@@ -239,15 +235,13 @@ position.prototype = {
         this.dragStartClientX = e.clientX;
         this.dragStartClientY = e.clientY;
         const sourceDocument = e.document || this.el.ownerDocument;
-        this.dragSourceFrame = sourceDocument.defaultView?.frameElement || null;
-        this.dragPreviewDocument = document;
-        this.dragPreviewRect = rectToDocument(this.dragOriginRect, sourceDocument, this.dragPreviewDocument) || this.dragOriginRect;
-        const previewPoint = pointToDocument({ x: this.dragStartClientX, y: this.dragStartClientY, document: sourceDocument }, this.dragPreviewDocument);
+        this.dragPreviewRect = rectToDocument(this.dragOriginRect, sourceDocument, document) || this.dragOriginRect;
+        const previewPoint = pointToDocument({ x: this.dragStartClientX, y: this.dragStartClientY, document: sourceDocument }, document);
         this.previewPoint = previewPoint;
         this.dragPreviewOffset = previewPoint && { x: previewPoint.x - this.dragPreviewRect.left, y: previewPoint.y - this.dragPreviewRect.top };
         this.dragOriginOffsetParent = this.el.offsetParent || this.el.parentElement;
         const computed = sourceDocument.defaultView.getComputedStyle(this.el);
-        this.dragOriginPosition = computed.position;
+        this.movingPosition = computed.position;
         this.dragOriginLeft = parseFloat(computed.left) || 0;
         this.dragOriginTop = parseFloat(computed.top) || 0;
         this.dragOriginalVisibility = [
@@ -313,7 +307,6 @@ position.prototype = {
         this.el.classList.add("position-moving");
         if (this.dragType === "clonable")
             this.el.classList.add("position-cloning");
-        this.movingPosition = this.dragOriginPosition;
         const rect = this.dragOriginRect;
         this.el.style.setProperty("--position-moving-width", rect.width + "px");
         this.el.style.setProperty("--position-moving-height", rect.height + "px");
@@ -324,7 +317,7 @@ position.prototype = {
     },
 
     _createDragGhost: function () {
-        const doc = this.dragPreviewDocument || this.el.ownerDocument;
+        const doc = document;
         const ghost = doc === this.el.ownerDocument
             ? this.el.cloneNode(true)
             : doc.importNode(this.el, true);
@@ -370,7 +363,7 @@ position.prototype = {
             this.dragGhostEl.style.top = top + "px";
         }
         if (this.dragType === "clonable") return;
-        if (this.dragSourceFrame) return;
+        if (this.el.ownerDocument !== document) return;
         // The moving class makes the element fixed while dragging, so every
         // positioning mode must use viewport coordinates and preserve the
         // pointer's original offset within the element.
