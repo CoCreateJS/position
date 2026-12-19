@@ -24,6 +24,19 @@ before(async () => {
             resolve();
         }));
     } finally { await new Promise(resolve => compiler.close(resolve)); }
+    const relayCompiler = require('webpack')({
+        mode: 'development',
+        target: 'web',
+        entry: path.resolve(process.env.COCREATE_ELEMENTS_PATH || '/home/ubuntu/Dev/CoCreateJS/modules/elements', 'src/iframeHandler.js'),
+        output: { path: directory, filename: 'iframe-relay.js' }
+    });
+    try {
+        await new Promise((resolve, reject) => relayCompiler.run((error, stats) => {
+            if (error) return reject(error);
+            if (stats.hasErrors()) return reject(new Error(stats.toString({ all: false, errors: true })));
+            resolve();
+        }));
+    } finally { await new Promise(resolve => relayCompiler.close(resolve)); }
     server = http.createServer((request, response) => {
         const pathname = new URL(request.url, 'http://localhost').pathname;
         if (pathname === '/') {
@@ -56,6 +69,12 @@ async function pageWithPosition() {
     await page.goto(origin);
     await page.addStyleTag({ url: origin + '/CoCreate-position.css' });
     await page.addScriptTag({ url: origin + '/CoCreate-position.js' });
+    return page;
+}
+
+async function pageWithPositionAndRelay() {
+    const page = await pageWithPosition();
+    await page.addScriptTag({ url: origin + '/iframe-relay.js' });
     return page;
 }
 
@@ -255,5 +274,181 @@ test('nested Position runtime does not install start listeners or initialize con
         assert.deepEqual(await page.evaluate(() => ({ starts: document.querySelector('#nested').contentWindow.positionStartListeners,
             controller: !!document.querySelector('#nested').contentDocument.querySelector('#nested-drag').position?._positionController })),
             { starts: 0, controller: false });
+    } finally { await page.close(); }
+});
+
+test('a dynamically inserted iframe uses one active overlay for drop and removes it after success', async () => {
+    const page = await pageWithPosition();
+    try {
+        await page.evaluate(() => {
+            document.body.style.height = '1600px';
+            const scope = document.createElement('section');
+            scope.id = 'overlay-scope';
+            scope.setAttribute('draggable-query', '.source[]');
+            scope.setAttribute('droppable-query', '#dynamic-frame $contentDocument #inner-frame $contentDocument .drop[]');
+            scope.innerHTML = '<div id="overlay-source" class="source" style="position:absolute;left:20px;top:20px;width:80px;height:40px">source</div>';
+            document.body.append(scope);
+            const frame = document.createElement('iframe');
+            frame.id = 'dynamic-frame';
+            frame.style.cssText = 'position:absolute;left:220px;top:30px;width:260px;height:200px;border:7px solid';
+            frame.srcdoc = '<!doctype html><body style="margin:0"><iframe id="inner-frame" style="width:220px;height:160px;border:4px solid" srcdoc="<!doctype html><body><div class=&quot;drop&quot; style=&quot;width:200px;height:140px&quot;></div></body>"></iframe></body>';
+            scope.append(frame);
+        });
+        await page.waitForFunction(() => document.querySelector('#dynamic-frame').contentDocument?.querySelector('#inner-frame')?.contentDocument?.querySelector('.drop'));
+        assert.equal(await page.locator('.position-iframe-overlay').count(), 0);
+        await page.locator('#overlay-source').hover();
+        await page.mouse.down();
+        await page.waitForFunction(() => document.querySelector('#overlay-source').position?.clickedInfo?.isMoving);
+        await page.waitForFunction(() => document.querySelectorAll('.position-iframe-overlay').length === 1);
+        const frameBox = await page.locator('#dynamic-frame').boundingBox();
+        const overlayBox = await page.locator('.position-iframe-overlay').boundingBox();
+        assert.ok(Math.abs(frameBox.x - overlayBox.x) < 1 && Math.abs(frameBox.y - overlayBox.y) < 1);
+        await page.evaluate(() => {
+            window.scrollTo(0, 40);
+            document.querySelector('#dynamic-frame').style.left = '250px';
+            window.dispatchEvent(new Event('resize'));
+        });
+        await page.waitForFunction(() => {
+            const frame = document.querySelector('#dynamic-frame');
+            const overlay = document.querySelector('.position-iframe-overlay');
+            return Math.abs(frame.getBoundingClientRect().left - overlay.getBoundingClientRect().left) < 1 &&
+                Math.abs(frame.getBoundingClientRect().top - overlay.getBoundingClientRect().top) < 1;
+        });
+        const dropBox = await page.frameLocator('#dynamic-frame').frameLocator('#inner-frame').locator('.drop').boundingBox();
+        await page.mouse.move(dropBox.x + 80, dropBox.y + 80, { steps: 5 });
+        await page.waitForFunction(() => document.querySelector('#overlay-source').position.reference?.document ===
+            document.querySelector('#dynamic-frame').contentDocument.querySelector('#inner-frame').contentDocument);
+        await page.mouse.up();
+        await page.waitForFunction(() => document.querySelector('#dynamic-frame').contentDocument.querySelector('#inner-frame').contentDocument.querySelector('#overlay-source'));
+        assert.equal(await page.locator('.position-iframe-overlay').count(), 0);
+    } finally { await page.close(); }
+});
+
+test('iframe overlays are removed when an active drag is cancelled', async () => {
+    const page = await pageWithPosition();
+    try {
+        await page.evaluate(() => {
+            const scope = document.createElement('section');
+            scope.setAttribute('draggable-query', '.source[]');
+            scope.setAttribute('droppable-query', '#frame $contentDocument .drop[]');
+            scope.innerHTML = '<div id="cancel-source" class="source" style="position:absolute;left:20px;top:20px;width:80px;height:40px">source</div>';
+            const frame = document.createElement('iframe');
+            frame.id = 'frame';
+            frame.srcdoc = '<!doctype html><body><div class="drop" style="width:200px;height:160px"></div></body>';
+            scope.append(frame);
+            document.body.append(scope);
+        });
+        await page.waitForFunction(() => document.querySelector('#frame').contentDocument?.querySelector('.drop'));
+        await page.locator('#cancel-source').hover();
+        await page.mouse.down();
+        await page.waitForFunction(() => document.querySelectorAll('.position-iframe-overlay').length === 1);
+        await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+        await page.waitForFunction(() => document.querySelectorAll('.position-iframe-overlay').length === 0);
+        assert.equal(await page.locator('.position-moving-preview').count(), 0);
+    } finally { await page.close(); }
+});
+
+test('touch drag uses the overlay hit test to drop into an iframe', async () => {
+    const page = await pageWithPosition();
+    try {
+        await page.evaluate(() => {
+            const scope = document.createElement('section');
+            scope.setAttribute('draggable-query', '.source[]');
+            scope.setAttribute('droppable-query', '#touch-frame $contentDocument .drop[]');
+            scope.innerHTML = '<div id="touch-drop-source" class="source" style="position:absolute;left:20px;top:20px;width:80px;height:40px">source</div>';
+            const frame = document.createElement('iframe');
+            frame.id = 'touch-frame';
+            frame.style.cssText = 'position:absolute;left:220px;top:40px;width:240px;height:180px;border:5px solid';
+            frame.srcdoc = '<!doctype html><body><div class="drop" style="width:200px;height:140px"></div></body>';
+            scope.append(frame);
+            document.body.append(scope);
+        });
+        await page.waitForFunction(() => document.querySelector('#touch-frame').contentDocument?.querySelector('.drop'));
+        await page.evaluate(() => {
+            const source = document.querySelector('#touch-drop-source');
+            const touch = (target, x, y) => ({ target, clientX: x, clientY: y, identifier: 7 });
+            const dispatchTouch = (target, type, touches, changedTouches) => {
+                const event = new Event(type, { bubbles: true, cancelable: true });
+                Object.defineProperties(event, { touches: { value: touches }, changedTouches: { value: changedTouches } });
+                target.dispatchEvent(event);
+            };
+            dispatchTouch(source, 'touchstart', [touch(source, 30, 30)], [touch(source, 30, 30)]);
+            window.dispatchTouch = dispatchTouch;
+        });
+        await page.waitForFunction(() => document.querySelector('#touch-drop-source').position?.clickedInfo?.isMoving);
+        const dropBox = await page.frameLocator('#touch-frame').locator('.drop').boundingBox();
+        await page.evaluate(({ x, y }) => {
+            const source = document.querySelector('#touch-drop-source');
+            const touch = { target: source, clientX: x, clientY: y, identifier: 7 };
+            window.dispatchTouch(document, 'touchmove', [touch], []);
+        }, { x: dropBox.x + 80, y: dropBox.y + 60 });
+        await page.waitForFunction(() => document.querySelector('#touch-drop-source').position.reference?.document ===
+            document.querySelector('#touch-frame').contentDocument);
+        await page.evaluate(({ x, y }) => {
+            const source = document.querySelector('#touch-drop-source');
+            const touch = { target: source, clientX: x, clientY: y, identifier: 7 };
+            window.dispatchTouch(document, 'touchend', [], [touch]);
+        }, { x: dropBox.x + 80, y: dropBox.y + 60 });
+        await page.waitForFunction(() => document.querySelector('#touch-frame').contentDocument.querySelector('#touch-drop-source'));
+    } finally { await page.close(); }
+});
+
+test('nested iframe source drops into the top document through Elements relays at each boundary', async () => {
+    const page = await pageWithPositionAndRelay();
+    try {
+        await page.evaluate(() => {
+            const target = document.createElement('div');
+            target.id = 'parent-drop';
+            target.style.cssText = 'position:absolute;left:500px;top:120px;width:180px;height:140px';
+            document.body.append(target);
+            const outer = document.createElement('iframe');
+            outer.id = 'outer-frame';
+            outer.style.cssText = 'position:absolute;left:30px;top:40px;width:380px;height:280px;border:5px solid';
+            outer.srcdoc = '<!doctype html><body style="margin:0"><iframe id="inner-frame" style="position:absolute;left:20px;top:20px;width:280px;height:200px;border:4px solid" srcdoc="<!doctype html><body><section id=&quot;scope&quot; draggable-query=&quot;.source[]&quot; droppable-query=&quot;$top #parent-drop[]&quot;><div class=&quot;source&quot; id=&quot;nested-source&quot; style=&quot;position:absolute;left:20px;top:20px;width:80px;height:40px&quot;>source</div></section></body>"></iframe><script src="/iframe-relay.js"></script></body>';
+            document.body.append(outer);
+        });
+        await page.waitForFunction(() => document.querySelector('#outer-frame').contentDocument?.querySelector('#inner-frame')?.contentDocument?.querySelector('#nested-source'));
+        await page.frameLocator('#outer-frame').frameLocator('#inner-frame').locator('#nested-source').hover();
+        await page.mouse.down();
+        await page.waitForFunction(() => document.querySelector('#outer-frame').contentDocument.querySelector('#inner-frame').contentDocument.querySelector('#nested-source').position?.clickedInfo?.isMoving);
+        await page.evaluate(() => { window.nestedSource = document.querySelector('#outer-frame').contentDocument.querySelector('#inner-frame').contentDocument.querySelector('#nested-source'); });
+        const targetBox = await page.locator('#parent-drop').boundingBox();
+        await page.mouse.move(targetBox.x + 70, targetBox.y + 70, { steps: 6 });
+        await page.waitForFunction(() => window.nestedSource.position.reference?.document === document &&
+            window.nestedSource.position.reference.element.id === 'parent-drop');
+        await page.mouse.up();
+        await page.waitForFunction(() => document.querySelector('#parent-drop').contains(window.nestedSource));
+        assert.equal(await page.locator('.position-iframe-overlay').count(), 0);
+    } finally { await page.close(); }
+});
+
+test('a relayed source drops into a sibling iframe through the top-document overlay', async () => {
+    const page = await pageWithPositionAndRelay();
+    try {
+        await page.evaluate(() => {
+            const sourceFrame = document.createElement('iframe');
+            sourceFrame.id = 'source-frame';
+            sourceFrame.style.cssText = 'position:absolute;left:20px;top:30px;width:300px;height:220px;border:5px solid';
+            sourceFrame.srcdoc = '<!doctype html><body><section draggable-query=".source[]" droppable-query="$top #target-frame $contentDocument .drop[]"><div id="sibling-source" class="source" style="position:absolute;left:20px;top:20px;width:80px;height:40px">source</div></section><script src="/iframe-relay.js"></script></body>';
+            const targetFrame = document.createElement('iframe');
+            targetFrame.id = 'target-frame';
+            targetFrame.style.cssText = 'position:absolute;left:420px;top:60px;width:280px;height:220px;border:6px solid';
+            targetFrame.srcdoc = '<!doctype html><body><div class="drop" style="width:240px;height:180px"></div></body>';
+            document.body.append(sourceFrame, targetFrame);
+        });
+        await page.waitForFunction(() => document.querySelector('#source-frame').contentDocument?.querySelector('#sibling-source') &&
+            document.querySelector('#target-frame').contentDocument?.querySelector('.drop'));
+        const source = page.frameLocator('#source-frame').locator('#sibling-source');
+        await source.hover();
+        await page.mouse.down();
+        await page.waitForFunction(() => document.querySelector('#source-frame').contentDocument.querySelector('#sibling-source').position?.clickedInfo?.isMoving);
+        const dropBox = await page.frameLocator('#target-frame').locator('.drop').boundingBox();
+        await page.mouse.move(dropBox.x + 80, dropBox.y + 80, { steps: 5 });
+        await page.waitForFunction(() => document.querySelector('#source-frame').contentDocument.querySelector('#sibling-source').position.reference?.document ===
+            document.querySelector('#target-frame').contentDocument);
+        await page.evaluate(() => { window.siblingSource = document.querySelector('#source-frame').contentDocument.querySelector('#sibling-source'); });
+        await page.mouse.up();
+        await page.waitForFunction(() => document.querySelector('#target-frame').contentDocument.querySelector('.drop').contains(window.siblingSource));
+        assert.equal(await page.locator('.position-iframe-overlay').count(), 0);
     } finally { await page.close(); }
 });

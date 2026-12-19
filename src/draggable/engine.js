@@ -1,5 +1,5 @@
 import { dispatch, normalizeEvent } from "../helpers/events.js";
-import { pointToDocument, rectToDocument, topDocument } from "../helpers/coordinates.js";
+import { hitTest, pointToDocument, rectToDocument, topDocument } from "../helpers/coordinates.js";
 import { hasSelection } from "@cocreate/utils";
 
 let autoScrollPromise;
@@ -75,6 +75,7 @@ position.prototype = {
 
             this._documentMouseMove = function (e) {
                 if (!self.clickedInfo?.isMoving) return;
+                self._updateFrameOverlays?.();
                 const pointerEvent = normalizeEvent(e);
                 pointerEvent.preventDefault();
                 self._clearDocumentSelection();
@@ -83,6 +84,7 @@ position.prototype = {
             };
             this._documentMouseUp = function (e) {
                 if (!self.clickedInfo?.isMoving) return;
+                self._updateFrameOverlays?.();
                 const pointerEvent = normalizeEvent(e);
                 const { pointer, reference } = self._dragEventContext(e, pointerEvent);
                 self._onUp(pointer, false, reference);
@@ -91,6 +93,7 @@ position.prototype = {
             this._documentTouchMove = function (e) {
                 const pointerEvent = normalizeEvent(e);
                 if (!self.clickedInfo?.isMoving || !pointerEvent.touches?.length) return;
+                self._updateFrameOverlays?.();
                 pointerEvent.preventDefault();
                 self._clearDocumentSelection();
                 const touch = pointerEvent.touches[0];
@@ -99,6 +102,7 @@ position.prototype = {
             };
             this._documentTouchEnd = function (e) {
                 if (!self.clickedInfo?.isMoving) return;
+                self._updateFrameOverlays?.();
                 const pointerEvent = normalizeEvent(e);
                 const touch = pointerEvent.changedTouches?.[0] || pointerEvent;
                 const { pointer, reference } = self._dragEventContext(e, touch);
@@ -114,14 +118,19 @@ position.prototype = {
     _dragEventContext: function (event, pointer) {
         const context = normalizeEvent(event);
         const sourceDocument = context.document || document;
-        const point = pointToDocument({ x: pointer.clientX, y: pointer.clientY, document: sourceDocument }, topDocument(sourceDocument));
-        const reference = this._getFrameReference?.(event, pointer) || {
-            x: pointer.clientX,
-            y: pointer.clientY,
-            document: sourceDocument,
+        const sourcePoint = { x: pointer.clientX, y: pointer.clientY, document: sourceDocument };
+        const topPoint = pointToDocument(sourcePoint, topDocument(sourceDocument));
+        const viewport = sourceDocument.documentElement;
+        const outsideSourceDocument = pointer.clientX < 0 || pointer.clientY < 0 ||
+            pointer.clientX >= viewport.clientWidth || pointer.clientY >= viewport.clientHeight;
+        const referencePoint = outsideSourceDocument ? topPoint || sourcePoint : sourcePoint;
+        const fallbackReference = {
+            ...referencePoint,
             element: context.target
         };
-        return { pointer: { clientX: point?.x, clientY: point?.y, document: point?.document }, reference };
+        const requiresHitTest = this._usesPositionReference?.() || context.target?.__positionFrame;
+        const reference = requiresHitTest ? hitTest(referencePoint, this.el)[0] || fallbackReference : fallbackReference;
+        return { pointer: { clientX: topPoint?.x, clientY: topPoint?.y, document: topPoint?.document }, reference };
     },
 
     _handlePointerDown: function (event) {
@@ -257,6 +266,7 @@ position.prototype = {
     },
 
     _onMove: function (e, reference) {
+        this._updateFrameOverlays?.();
         this.previewPoint = { x: e.clientX, y: e.clientY, document: e.document || topDocument(this.el.ownerDocument) };
         const pointerDocument = reference?.document ?? e.document ?? this.el.ownerDocument;
         this.autoScrollPointer = {

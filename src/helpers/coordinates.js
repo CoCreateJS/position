@@ -67,6 +67,32 @@ export function pointToDocument(point, targetDocument) {
 	return path && translate({ ...point }, path);
 }
 
+export function hitTest(point, excludedElement) {
+	const hits = [];
+	let current = point;
+	while (current?.document) {
+		const elements = current.document.elementsFromPoint(current.x, current.y);
+		const overlay = elements.find(element => element.__positionFrame);
+		const target = elements.find(element => !element.__positionFrame &&
+			!element.closest(".position-moving-preview, [position-marker]") &&
+			element !== excludedElement && !excludedElement?.contains(element));
+		const frame = overlay?.__positionFrame || (target?.localName === "iframe" ? target : null);
+		if (frame) {
+			hits.push({ ...current, element: frame });
+			try {
+				const document = frame.contentDocument;
+				const childPoint = document?.documentElement && pointToDocument(current, document);
+				if (childPoint) {
+					current = childPoint;
+					continue;
+				}
+			} catch { /* A cross-origin frame remains a hit-test boundary. */ }
+		} else if (target) hits.push({ ...current, element: target });
+		break;
+	}
+	return hits.reverse();
+}
+
 export function rectToDocument(rect, sourceDocument, targetDocument) {
 	if (!rect) return null;
 	const path = documentPath(sourceDocument, targetDocument);

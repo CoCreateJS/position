@@ -50,7 +50,7 @@ test('point and rectangle translation round-trip through scaled, bordered, neste
             outerDoc.scrollingElement.scrollTop = 30;
             innerDoc.scrollingElement.scrollTop = 45;
             const sibling = outerDoc.querySelector('#sibling');
-            innerDoc.body.insertAdjacentHTML('beforeend', '<div id="target" style="position:absolute;left:10px;top:20px;width:60px;height:35px"></div>');
+            innerDoc.body.insertAdjacentHTML('beforeend', '<div id="target" style="position:absolute;left:10px;top:120px;width:60px;height:35px"></div>');
             const source = { x: 37.25, y: 61.5, document: innerDoc };
             const top = PositionCoordinates.pointToDocument(source, document);
             const returned = PositionCoordinates.pointToDocument(top, innerDoc);
@@ -59,6 +59,13 @@ test('point and rectangle translation round-trip through scaled, bordered, neste
             const rect = PositionCoordinates.rectToDocument(innerDoc.querySelector('#target').getBoundingClientRect(), innerDoc, document);
             const siblingRect = PositionCoordinates.rectToDocument(sibling.getBoundingClientRect(), outerDoc, innerDoc);
             const siblingRectReturned = PositionCoordinates.rectToDocument(siblingRect, innerDoc, outerDoc);
+            const topRect = PositionCoordinates.rectToDocument(innerDoc.querySelector('#target').getBoundingClientRect(), innerDoc, document);
+            const overlay = document.createElement('div');
+            overlay.style.cssText = `position:fixed;left:${outer.getBoundingClientRect().left}px;top:${outer.getBoundingClientRect().top}px;width:${outer.getBoundingClientRect().width}px;height:${outer.getBoundingClientRect().height}px;z-index:2147483647`;
+            overlay.__positionFrame = outer;
+            document.body.append(overlay);
+            const hits = PositionCoordinates.hitTest({ x: topRect.left + topRect.width / 2,
+                y: topRect.top + topRect.height / 2, document });
             return { sourceX: source.x, sourceY: source.y, topX: top?.x, topY: top?.y,
                 returnedX: returned?.x, returnedY: returned?.y,
                 topDoc: top?.document === document, roundTripDoc: returned?.document === innerDoc,
@@ -69,7 +76,9 @@ test('point and rectangle translation round-trip through scaled, bordered, neste
                 siblingExpected: { left: sibling.getBoundingClientRect().left, top: sibling.getBoundingClientRect().top,
                     width: sibling.getBoundingClientRect().width, height: sibling.getBoundingClientRect().height },
                 siblingRectReturned: { left: siblingRectReturned?.left, top: siblingRectReturned?.top,
-                    width: siblingRectReturned?.width, height: siblingRectReturned?.height } };
+                    width: siblingRectReturned?.width, height: siblingRectReturned?.height },
+                hitElements: hits.map(hit => ({ id: hit.element.id, localName: hit.element.localName,
+                    document: hit.document === innerDoc ? 'inner' : hit.document === outerDoc ? 'outer' : 'top' })) };
         });
         assert.ok(result.topDoc && result.roundTripDoc);
         assert.ok(Math.abs(result.returnedX - result.sourceX) < 0.02);
@@ -82,5 +91,10 @@ test('point and rectangle translation round-trip through scaled, bordered, neste
         assert.ok(result.siblingRect.width > 0 && result.siblingRect.height > 0 && result.siblingRect.inInner);
         for (const dimension of ['left', 'top', 'width', 'height'])
             assert.ok(Math.abs(result.siblingRectReturned[dimension] - result.siblingExpected[dimension]) < 0.02);
+        assert.deepEqual(result.hitElements, [
+            { id: 'target', localName: 'div', document: 'inner' },
+            { id: 'inner', localName: 'iframe', document: 'outer' },
+            { id: 'outer', localName: 'iframe', document: 'top' }
+        ]);
     } finally { await page.close(); }
 });

@@ -1,7 +1,6 @@
 import observer from "@cocreate/observer";
 import { queryElements } from "@cocreate/utils";
-import { normalizeEvent } from "./helpers/events.js";
-import { pointToDocument } from "./helpers/coordinates.js";
+import { rectToDocument, topDocument } from "./helpers/coordinates.js";
 import Position from "./draggable/engine.js";
 import { initElement } from "./draggable.js";
 
@@ -171,52 +170,54 @@ const snappableMethods = {
 	},
 
 	_createFrameOverlays() {
-		if (!this.dropQuerySelector || this.frameOverlays?.length) return;
-		let topDocument;
-		try { topDocument = this.el.ownerDocument.defaultView.top.document; } catch {}
-		if (!topDocument) return;
-
-		this.frameOverlays = [];
-		for (const frame of topDocument.querySelectorAll("iframe")) {
-			try {
-				if (!frame.contentDocument) continue;
-				const rect = frame.getBoundingClientRect();
-				const overlay = topDocument.createElement("div");
-				overlay.setAttribute("aria-hidden", "true");
-				overlay.style.cssText = `position:fixed;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;z-index:2147483646;background:transparent;border:0;pointer-events:auto;cursor:grabbing`;
-				overlay.__positionFrame = frame;
-				(topDocument.body || topDocument.documentElement).appendChild(overlay);
-				this.frameOverlays.push(overlay);
-			} catch {}
+		if (!this.dropQuerySelector) return;
+		const doc = topDocument(this.el.ownerDocument);
+		if (!doc || doc !== document) return;
+		this.frameOverlays ||= [];
+		if (!this.frameOverlayController) {
+			const controller = this.frameOverlayController = new AbortController();
+			doc.addEventListener("scroll", () => this._updateFrameOverlays(), {
+				capture: true, signal: controller.signal
+			});
+			doc.defaultView.addEventListener("resize", () => this._updateFrameOverlays(), {
+				signal: controller.signal
+			});
 		}
+		this._updateFrameOverlays();
 	},
 
-	_getFrameReference(event, pointer = event) {
-		const frame = event?.target?.__positionFrame;
-		if (!frame || !pointer || !Number.isFinite(pointer.clientX) || !Number.isFinite(pointer.clientY)) return null;
-		try {
-			const sourceDocument = pointer.document || normalizeEvent(event).document || frame.ownerDocument;
-			let doc = frame.contentDocument;
-			let point = pointToDocument({ x: pointer.clientX, y: pointer.clientY, document: sourceDocument }, doc);
-			if (!point) return null;
-			let element = doc.elementsFromPoint(point.x, point.y)[0] || null;
-			while (element?.localName === "iframe") {
-				try {
-					const childDocument = element.contentDocument;
-					const childPoint = childDocument && pointToDocument(point, childDocument);
-					if (!childPoint) break;
-					doc = childDocument;
-					point = childPoint;
-					element = doc.elementsFromPoint(point.x, point.y)[0] || null;
-				} catch { break; }
+	_updateFrameOverlays() {
+		if (!this.frameOverlays) return;
+		const doc = topDocument(this.el.ownerDocument);
+		const frames = [...doc.querySelectorAll("iframe")];
+		this.frameOverlays = this.frameOverlays.filter(overlay => {
+			if (overlay.__positionFrame.isConnected && frames.includes(overlay.__positionFrame)) return true;
+			overlay.remove();
+			return false;
+		});
+		for (const frame of frames) {
+			let overlay = this.frameOverlays.find(node => node.__positionFrame === frame);
+			if (!overlay) {
+				overlay = doc.createElement("div");
+				overlay.className = "position-iframe-overlay";
+				overlay.setAttribute("aria-hidden", "true");
+				overlay.style.cssText = "position:fixed;z-index:2147483646;background:transparent;border:0;pointer-events:auto;cursor:grabbing";
+				overlay.__positionFrame = frame;
+				(doc.body || doc.documentElement).appendChild(overlay);
+				this.frameOverlays.push(overlay);
 			}
-			return { x: point.x, y: point.y, document: doc, element };
-		} catch {
-			return null;
+			const rect = rectToDocument(frame.getBoundingClientRect(), frame.ownerDocument, doc);
+			if (!rect) continue;
+			Object.assign(overlay.style, {
+				left: `${rect.left}px`, top: `${rect.top}px`,
+				width: `${rect.width}px`, height: `${rect.height}px`
+			});
 		}
 	},
 
 	_removeFrameOverlays() {
+		this.frameOverlayController?.abort();
+		this.frameOverlayController = null;
 		for (const overlay of this.frameOverlays || []) overlay.remove();
 		this.frameOverlays = null;
 	},

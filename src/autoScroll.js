@@ -1,5 +1,5 @@
 import { dispatch } from "./helpers/events.js";
-import { pointToDocument, topDocument } from "./helpers/coordinates.js";
+import { hitTest, pointToDocument, topDocument } from "./helpers/coordinates.js";
 
 const edgeSize = 48;
 const maximumSpeed = 800;
@@ -71,25 +71,6 @@ export function createAutoScroll({ element, isActive, onScroll, onCancel }) {
 		onCancel();
 	}
 
-	function targetsAt(point) {
-		const targets = [];
-		const target = point.document.elementsFromPoint(point.x, point.y).find(node =>
-			node !== element && !element.contains(node) &&
-			!node.closest(".position-moving-preview, [position-marker]"));
-		if (!target) return targets;
-		if (target.localName === "iframe") {
-			try {
-				const document = target.contentDocument;
-				if (document?.documentElement) {
-					const childPoint = pointToDocument(point, document);
-					if (childPoint) targets.push(...targetsAt(childPoint));
-				}
-			} catch { /* Cross-origin frames keep their own scrolling boundary. */ }
-		}
-		targets.push({ ...point, element: target });
-		return targets;
-	}
-
 	function findScroll(targets) {
 		for (const point of targets) {
 			const document = point.document;
@@ -129,7 +110,7 @@ export function createAutoScroll({ element, isActive, onScroll, onCancel }) {
 		const elapsed = previousTime === null ? 1 / 60 : Math.min(time - previousTime, 32) / 1000;
 		previousTime = time;
 		if (pointer) {
-			const scrolling = findScroll(targetsAt(pointer));
+			const scrolling = findScroll(hitTest(pointer, element));
 			if (scrolling) {
 				const { node, velocity } = scrolling;
 				if (scrollTarget !== node || direction !== Math.sign(velocity)) remainder = 0;
@@ -141,7 +122,7 @@ export function createAutoScroll({ element, isActive, onScroll, onCancel }) {
 				const before = node.scrollTop;
 				if (amount) node.scrollBy({ top: amount, left: 0, behavior: "instant" });
 				if (node.scrollTop !== before) {
-					const reference = targetsAt(pointer)[0];
+					const reference = hitTest(pointer, element)[0];
 					const ownerPoint = pointToDocument(pointer, ownerDocument);
 					if (reference && ownerPoint) onScroll({ clientX: ownerPoint.x, clientY: ownerPoint.y, document: ownerDocument }, reference);
 				}
