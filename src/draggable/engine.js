@@ -491,9 +491,7 @@ position.prototype = {
         el.style.height = h;
     },
 
-    __setRectInfo: function () {
-        let bound = this.el.getBoundingClientRect();
-        let parentRect = this.el.parentNode.getBoundingClientRect();
+    __setRectInfo: function (bound = this.el.getBoundingClientRect(), parentRect = this.el.parentNode.getBoundingClientRect()) {
         this.rect = {};
         this.rect.x = bound.x - parentRect.x;
         this.rect.y = bound.y - parentRect.y;
@@ -511,7 +509,7 @@ position.prototype = {
         let x = e.clientX - bound.left;// - parentRect.left;
         let y = e.clientY - bound.top;// - parentRect.top;
 
-        this.__setRectInfo();
+        this.__setRectInfo(bound, parentRect);
 
         this.point.x = x;
         this.point.y = y;
