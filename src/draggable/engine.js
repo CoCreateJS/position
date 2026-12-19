@@ -128,8 +128,31 @@ position.prototype = {
             ...referencePoint,
             element: context.target
         };
-        const requiresHitTest = this._usesPositionReference?.() || context.target === this.dragOverlay || event.type.startsWith("touch");
-        const reference = requiresHitTest ? hitTest(referencePoint, this.el)[0] || fallbackReference : fallbackReference;
+        const overlay = this.dragOverlay;
+        const release = event.type === "mouseup" || event.type === "touchend" || event.type === "touchcancel";
+        const requiresHitTest = context.target === overlay || event.type.startsWith("touch") ||
+            outsideSourceDocument || context.target === this.el || this.el.contains(context.target);
+        let reference = fallbackReference;
+        if (requiresHitTest) {
+            if (release || !this.dragSamplePending) {
+                if (overlay) overlay.style.pointerEvents = "none";
+                try {
+                    reference = hitTest(referencePoint, this.el)[0] || { ...referencePoint, element: null };
+                } finally {
+                    if (overlay && !release) overlay.style.pointerEvents = "auto";
+                }
+                this.dragSample = reference;
+                if (!release && !this.dragSamplePending) {
+                    this.dragSamplePending = requestAnimationFrame(() => {
+                        this.dragSamplePending = null;
+                    });
+                }
+            } else {
+                reference = this.dragSample || fallbackReference;
+            }
+        } else {
+            this.dragSample = reference;
+        }
         return { pointer: { clientX: topPoint?.x, clientY: topPoint?.y, document: topPoint?.document }, reference };
     },
 
@@ -437,6 +460,9 @@ position.prototype = {
     _onUp: function (e, cancelled = false, reference) {
         this.dragOverlay?.remove();
         this.dragOverlay = null;
+        if (this.dragSamplePending != null) cancelAnimationFrame(this.dragSamplePending);
+        this.dragSamplePending = null;
+        this.dragSample = null;
         this.autoScroll?.stop();
         this.autoScroll = null;
         this.autoScrollPointer = null;
