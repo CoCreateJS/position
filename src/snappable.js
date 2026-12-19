@@ -1,6 +1,4 @@
-import observer from "@cocreate/observer";
 import { queryElements } from "@cocreate/utils";
-import { topDocument } from "./helpers/coordinates.js";
 import Position from "./draggable/engine.js";
 import { initElement } from "./draggable.js";
 
@@ -353,64 +351,27 @@ const snappableMethods = {
 
 Object.assign(Position.prototype, snappableMethods);
 
-function initScopes(scopes) {
-	for (const scope of scopes) {
-		const matchesScope = scope.matches(scopeSelector);
-		if (scope.positionDragDelegation && matchesScope) continue;
-		if (scope.positionDragDelegation) {
-			scope.positionDragDelegation = null;
-		}
-		if (!matchesScope) continue;
-
-		scope.positionDragDelegation = event => {
-			if (event.__positionHandled) return false;
-			const pointerEvent = event;
-			const draggableQuery = scope.getAttribute("draggable-query");
-			const clonableQuery = scope.getAttribute("clonable-query");
-			const draggableMatches = new Set(draggableQuery ? queryElements({ element: scope, selector: draggableQuery }) : []);
-			const clonableMatches = new Set(clonableQuery ? queryElements({ element: scope, selector: clonableQuery }) : []);
-			let element = pointerEvent.target?.nodeType === 1 ? pointerEvent.target : pointerEvent.target?.parentElement;
-			while (element && element !== scope && !draggableMatches.has(element) && !clonableMatches.has(element))
-				element = element.parentElement;
-			if (!element || element === scope || (!draggableMatches.has(element) && !clonableMatches.has(element))) return false;
-			const handle = element.querySelector("[drag-handle]");
-			if (handle && handle !== pointerEvent.target && !handle.contains(pointerEvent.target)) return false;
-			const dragType = clonableMatches.has(element) ? "clonable" : "draggable";
-			const position = initElement(element, { draggable: true, dragScope: scope, dragType, delegated: true });
-			Object.assign(position.options, { draggable: true, dragScope: scope, delegated: true, dragType });
-			pointerEvent.__positionDelegated = true;
-			pointerEvent.__positionHandled = true;
-			position._handlePointerDown(pointerEvent);
-			return true;
-		};
-	}
+export function initiateScopeDrag(scope, event) {
+	if (!scope.matches(scopeSelector)) return false;
+	if (event.__positionHandled) return false;
+	const pointerEvent = event;
+	const draggableQuery = scope.getAttribute("draggable-query");
+	const clonableQuery = scope.getAttribute("clonable-query");
+	const draggableMatches = new Set(draggableQuery ? queryElements({ element: scope, selector: draggableQuery }) : []);
+	const clonableMatches = new Set(clonableQuery ? queryElements({ element: scope, selector: clonableQuery }) : []);
+	let element = pointerEvent.target?.nodeType === 1 ? pointerEvent.target : pointerEvent.target?.parentElement;
+	while (element && element !== scope && !draggableMatches.has(element) && !clonableMatches.has(element))
+		element = element.parentElement;
+	if (!element || element === scope || (!draggableMatches.has(element) && !clonableMatches.has(element))) return false;
+	const handle = element.querySelector("[drag-handle]");
+	if (handle && handle !== pointerEvent.target && !handle.contains(pointerEvent.target)) return false;
+	const dragType = clonableMatches.has(element) ? "clonable" : "draggable";
+	const position = initElement(element, { draggable: true, dragScope: scope, dragType, delegated: true });
+	Object.assign(position.options, { draggable: true, dragScope: scope, delegated: true, dragType });
+	pointerEvent.__positionDelegated = true;
+	pointerEvent.__positionHandled = true;
+	position._handlePointerDown(pointerEvent);
+	return true;
 }
 
-function refresh(node) {
-	if (node.nodeType !== 1) return;
-	if (node.matches(scopeSelector)) initScopes([node]);
-	initScopes(node.querySelectorAll(scopeSelector));
-}
-
-export function init() {
-	initScopes(document.querySelectorAll(scopeSelector));
-}
-
-observer.init({
-	name: "positionSnappableAddedNodes",
-	types: ["addedNodes"],
-	selector: scopeSelector,
-	callback: mutation => refresh(mutation.target)
-});
-
-observer.init({
-	name: "positionSnappableAttributes",
-	types: ["attributes"],
-	attributeFilter: ["draggable-query", "clonable-query", "droppable-query", "snappable-query"],
-	selector: "[draggable-query], [clonable-query], [droppable-query], [snappable-query]",
-	callback: mutation => initScopes([mutation.target])
-});
-
-init();
-
-export default { init, initScopes };
+export default { initiateScopeDrag };

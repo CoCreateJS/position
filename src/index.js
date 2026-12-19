@@ -114,9 +114,8 @@ async function initiateDrag(event) {
 		]);
 		if (released || !draggable) return;
 		if (snappable && resolved.scopes.length) {
-			snappable.initScopes(resolved.scopes);
 			for (const scope of resolved.scopes) {
-				if (scope.positionDragDelegation?.(pointer)) return;
+				if (snappable.initiateScopeDrag(scope, pointer)) return;
 			}
 		}
 		if (!resolved.element) return;
