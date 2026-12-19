@@ -63,6 +63,7 @@ function translate(point, path) {
 
 export function pointToDocument(point, targetDocument) {
 	if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
+	if (point.document && point.document === targetDocument) return { ...point };
 	const path = documentPath(point.document, targetDocument);
 	return path && translate({ ...point }, path);
 }
@@ -79,7 +80,7 @@ export function hitTest(point, excludedElement) {
 			hits.push({ ...current, element: frame });
 			try {
 				const document = frame.contentDocument;
-				const childPoint = document?.documentElement && pointToDocument(current, document);
+				const childPoint = document?.documentElement && { ...throughFrame(current, frame, true), document };
 				if (childPoint) {
 					current = childPoint;
 					continue;

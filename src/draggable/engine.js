@@ -1,5 +1,5 @@
 import { dispatch, normalizeEvent } from "../helpers/events.js";
-import { hitTest, pointToDocument, rectToDocument, topDocument } from "../helpers/coordinates.js";
+import { hitTest, pointToDocument, rectToDocument } from "../helpers/coordinates.js";
 import { hasSelection } from "@cocreate/utils";
 
 let autoScrollPromise;
@@ -265,7 +265,7 @@ position.prototype = {
         this.dragStartClientY = e.clientY;
         const sourceDocument = e.document || this.el.ownerDocument;
         this.dragSourceFrame = sourceDocument.defaultView?.frameElement || null;
-        this.dragPreviewDocument = topDocument(sourceDocument);
+        this.dragPreviewDocument = document;
         this.dragPreviewRect = rectToDocument(this.dragOriginRect, sourceDocument, this.dragPreviewDocument) || this.dragOriginRect;
         const previewPoint = pointToDocument({ x: this.dragStartClientX, y: this.dragStartClientY, document: sourceDocument }, this.dragPreviewDocument);
         this.previewPoint = previewPoint;
@@ -293,13 +293,8 @@ position.prototype = {
     },
 
     _onMove: function (e, reference) {
-        this.previewPoint = { x: e.clientX, y: e.clientY, document: e.document || topDocument(this.el.ownerDocument) };
+        this.previewPoint = { x: e.clientX, y: e.clientY, document: e.document || document };
         const pointerDocument = reference?.document ?? e.document ?? this.el.ownerDocument;
-        this.autoScrollPointer = {
-            x: reference?.x ?? e.clientX,
-            y: reference?.y ?? e.clientY,
-            document: pointerDocument
-        };
         this.autoScroll?.update(this.previewPoint);
         this._startMoving(e);
         this._updateSnappableReference?.(
@@ -308,15 +303,14 @@ position.prototype = {
             pointerDocument,
             reference?.element
         );
-        const ownerPoint = pointToDocument({ x: e.clientX, y: e.clientY, document: e.document || topDocument(this.el.ownerDocument) }, this.el.ownerDocument);
+        const ownerPoint = pointToDocument(this.previewPoint, this.el.ownerDocument);
         if (ownerPoint) this.__getBoundStatus({ ...e, clientX: ownerPoint.x, clientY: ownerPoint.y });
         this.__animate();
     },
 
-    _startAutoScroll: function (event) {
+    _startAutoScroll: function () {
         const drag = this.clickedInfo;
         this.autoScroll?.stop();
-        this.autoScrollPointer = { x: event.clientX, y: event.clientY, document: this.el.ownerDocument };
         loadAutoScroll().then(({ createAutoScroll }) => {
             if (this.clickedInfo !== drag || !this.el.isConnected) return;
             this.autoScroll = createAutoScroll({
@@ -328,7 +322,7 @@ position.prototype = {
                 },
                 onCancel: () => this._onUp(null, true)
             });
-            this.autoScroll.update(this.previewPoint || this.autoScrollPointer);
+            this.autoScroll.update(this.previewPoint);
         }).catch(error => {
             dispatch(this.el, "position-error", { error, feature: "auto-scroll" });
         });
@@ -392,7 +386,7 @@ position.prototype = {
     _moveDragPreview: function () {
         if (!this.clickedInfo) return;
         const offset = this.dragPreviewOffset || this.clickedInfo;
-        const previewPoint = pointToDocument(this.previewPoint, this.dragPreviewDocument || this.el.ownerDocument);
+        const previewPoint = this.previewPoint;
         if (!previewPoint) return;
         const left = previewPoint.x - offset.x;
         const top = previewPoint.y - offset.y;
@@ -465,7 +459,6 @@ position.prototype = {
         this.dragSample = null;
         this.autoScroll?.stop();
         this.autoScroll = null;
-        this.autoScrollPointer = null;
         this._unbindDocumentDrag();
         if (!this.clickedInfo) {
             this._finishMoving();
@@ -473,7 +466,7 @@ position.prototype = {
             return;
         }
         if (e) {
-            const ownerPoint = pointToDocument({ x: e.clientX, y: e.clientY, document: e.document || topDocument(this.el.ownerDocument) }, this.el.ownerDocument);
+            const ownerPoint = pointToDocument({ x: e.clientX, y: e.clientY, document: e.document || document }, this.el.ownerDocument);
             if (ownerPoint) this.__getBoundStatus({ ...e, clientX: ownerPoint.x, clientY: ownerPoint.y });
         }
         this._finishSnappableReference?.(e, reference);
