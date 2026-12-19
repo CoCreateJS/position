@@ -1,6 +1,8 @@
 import observer from "@cocreate/observer";
 import "./index.css";
 
+const isTopLevel = window === window.top;
+
 const draggableSelector = "[draggable], [draggable-query], [clonable-query]";
 const snappableSelector = "[droppable-query], [snappable-query], [position-reference]";
 const placementSelector = "[position-query], [position-element], [position-events], [position-box]";
@@ -10,6 +12,7 @@ let snappablePromise;
 let placementPromise;
 
 function load(getPromise, setPromise, importer) {
+	if (!isTopLevel) return Promise.resolve();
 	let promise = getPromise();
 	if (!promise) {
 		promise = importer()
@@ -73,7 +76,7 @@ function loadForMutation({ target, attributeName }) {
 		loadPlacement().catch(error => reportError(target, error, "placement"));
 }
 
-observer.init([
+if (isTopLevel) observer.init([
 	{
 		name: "CoCreatePositionLoaderAddedNodes",
 		types: ["addedNodes"],
@@ -90,6 +93,7 @@ observer.init([
 ]);
 
 function start() {
+	if (!isTopLevel) return;
 	if (document.querySelector(draggableSelector)) loadDraggable().catch(() => {});
 	if (document.querySelector(snappableSelector)) loadSnappable().catch(() => {});
 	if (document.querySelector(placementSelector)) loadPlacement().catch(() => {});
@@ -111,7 +115,7 @@ export function init() {
  * @environment client
  */
 export function initElement(element, options) {
-	return loadDraggable().then(module => module.initElement(element, options));
+	return loadDraggable().then(module => module?.initElement(element, options));
 }
 
 /**
@@ -120,7 +124,7 @@ export function initElement(element, options) {
  * @environment client
  */
 export function initElements(elements) {
-	return loadDraggable().then(module => module.initElements(elements));
+	return loadDraggable().then(module => module?.initElements(elements));
 }
 
 export { loadDraggable, loadSnappable, loadPlacement };
