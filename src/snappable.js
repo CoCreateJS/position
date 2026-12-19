@@ -173,7 +173,7 @@ const snappableMethods = {
 		if (!this.dropQuerySelector) return;
 		const doc = topDocument(this.el.ownerDocument);
 		if (!doc || doc !== document) return;
-		this.frameOverlays ||= [];
+		this.frameOverlays ||= new Map();
 		if (!this.frameOverlayController) {
 			const controller = this.frameOverlayController = new AbortController();
 			doc.addEventListener("scroll", () => this._updateFrameOverlays(), {
@@ -188,15 +188,14 @@ const snappableMethods = {
 
 	_updateFrameOverlays() {
 		if (!this.frameOverlays) return;
-		const doc = topDocument(this.el.ownerDocument);
-		const frames = [...doc.querySelectorAll("iframe")];
-		this.frameOverlays = this.frameOverlays.filter(overlay => {
-			if (overlay.__positionFrame.isConnected && frames.includes(overlay.__positionFrame)) return true;
+		const doc = document;
+		for (const [frame, overlay] of this.frameOverlays) {
+			if (frame.isConnected && frame.ownerDocument === doc && frame.getRootNode() === doc) continue;
 			overlay.remove();
-			return false;
-		});
-		for (const frame of frames) {
-			let overlay = this.frameOverlays.find(node => node.__positionFrame === frame);
+			this.frameOverlays.delete(frame);
+		}
+		for (const frame of doc.querySelectorAll("iframe")) {
+			let overlay = this.frameOverlays.get(frame);
 			if (!overlay) {
 				overlay = doc.createElement("div");
 				overlay.className = "position-iframe-overlay";
@@ -204,7 +203,7 @@ const snappableMethods = {
 				overlay.style.cssText = "position:fixed;z-index:2147483646;background:transparent;border:0;pointer-events:auto;cursor:grabbing";
 				overlay.__positionFrame = frame;
 				(doc.body || doc.documentElement).appendChild(overlay);
-				this.frameOverlays.push(overlay);
+				this.frameOverlays.set(frame, overlay);
 			}
 			const rect = frame.getBoundingClientRect();
 			Object.assign(overlay.style, {
@@ -217,7 +216,7 @@ const snappableMethods = {
 	_removeFrameOverlays() {
 		this.frameOverlayController?.abort();
 		this.frameOverlayController = null;
-		for (const overlay of this.frameOverlays || []) overlay.remove();
+		for (const overlay of this.frameOverlays?.values() || []) overlay.remove();
 		this.frameOverlays = null;
 	},
 
