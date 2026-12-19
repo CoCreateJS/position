@@ -144,20 +144,29 @@ position.prototype = {
 
     _delayDragStart: function (event, delegated = false) {
         this._cancelPendingDragStart();
-        const doc = document;
-        this.pendingDragCancel = () => this._cancelPendingDragStart();
-        doc.addEventListener("mouseup", this.pendingDragCancel, true);
-        doc.addEventListener("touchend", this.pendingDragCancel, true);
-        doc.addEventListener("touchcancel", this.pendingDragCancel, true);
+        const controller = this.pendingDragController = new AbortController();
+        const signal = controller.signal;
+        const cancel = () => this._cancelPendingDragStart();
+        for (const type of ["mouseup", "touchend", "touchcancel"]) {
+            document.addEventListener(type, cancel, { capture: true, signal });
+        }
+        window.addEventListener("blur", cancel, { signal });
+        document.addEventListener("visibilitychange", () => {
+            if (document.hidden) cancel();
+        }, { signal });
 
         this.dragStartTimer = setTimeout(() => {
             this._cancelPendingDragStart();
+            if (!this.el.isConnected || document.hidden) return;
             const target = event.target?.nodeType === 1 ? event.target : event.target?.parentElement;
             if (target?.hasAttribute("dnd-exclude") || hasSelection(this.el)) return;
 
-            // Retain the original event until selection has been checked, then
-            // initialize drag state from its source and pointer coordinates.
-            this._onDown(event.touches?.[0] || event, delegated);
+            const touch = event.touches?.[0];
+            const pointer = touch ? {
+                clientX: touch.clientX, clientY: touch.clientY,
+                target: event.target, document: event.document
+            } : event;
+            this._onDown(pointer, delegated);
             if (!this.clickedInfo?.isMoving) return;
             this._selectElement();
             this._bindDocumentDrag();
@@ -166,17 +175,10 @@ position.prototype = {
     },
 
     _cancelPendingDragStart: function () {
-        if (this.dragStartTimer) {
-            clearTimeout(this.dragStartTimer);
-            this.dragStartTimer = null;
-        }
-        const doc = document;
-        if (this.pendingDragCancel) {
-            doc.removeEventListener("mouseup", this.pendingDragCancel, true);
-            doc.removeEventListener("touchend", this.pendingDragCancel, true);
-            doc.removeEventListener("touchcancel", this.pendingDragCancel, true);
-            this.pendingDragCancel = null;
-        }
+        clearTimeout(this.dragStartTimer);
+        this.dragStartTimer = null;
+        this.pendingDragController?.abort();
+        this.pendingDragController = null;
     },
 
     _bindDocumentDrag: function () {
