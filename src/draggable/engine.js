@@ -446,11 +446,8 @@ position.prototype = {
                     this._persistFreeDragPosition();
             }
             this._finishMoving();
-            if (cancelled) {
-                if (this.originalStyle?.present) this.el.setAttribute("style", this.originalStyle.value);
-                else this.el.removeAttribute("style");
-            }
-            else this._completeSnappableDrop?.(false);
+            if (cancelled) this._restoreOriginalStyle();
+            else this._completeSnappableDrop?.();
         } finally {
             if (this.dragPreviewStarted) this._finishMoving();
             this._clearSnappableState?.();
@@ -459,6 +456,11 @@ position.prototype = {
             this.finishingDrag = false;
         }
         this.createEvent('element-moveend');
+    },
+
+    _restoreOriginalStyle: function () {
+        if (this.originalStyle?.present) this.el.setAttribute("style", this.originalStyle.value);
+        else this.el.removeAttribute("style");
     },
 
     _resolveDragRelease: function (e, reference) {

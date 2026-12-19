@@ -146,9 +146,9 @@ const snappableMethods = {
 			);
 	},
 
-	_completeSnappableDrop(cancelled) {
+	_completeSnappableDrop() {
 		if (this.dropQuerySelector) {
-			if (!cancelled && this.reference) {
+			if (this.reference) {
 				this._applyDrop().then(inserted => {
 					if (!inserted) this._restoreOriginalStyle();
 				}).catch(error => {
@@ -158,7 +158,7 @@ const snappableMethods = {
 			} else {
 				this._restoreOriginalStyle();
 			}
-		} else if (this.snapQuerySelector && !cancelled && this.reference) {
+		} else if (this.snapQuerySelector && this.reference) {
 			this._applyDrop().catch(error => console.error("Position snap failed:", error));
 		}
 	},
@@ -348,11 +348,6 @@ const snappableMethods = {
 		if (mode === "draggable" && hasValue && value !== this.el) this.el.remove();
 		this.createEvent("element-position-inserted", { type: mode, value: insertValue, inserted, reference: this.reference });
 		return true;
-	},
-
-	_restoreOriginalStyle() {
-		if (this.originalStyle?.present) this.el.setAttribute("style", this.originalStyle.value);
-		else this.el.removeAttribute("style");
 	}
 };
 
