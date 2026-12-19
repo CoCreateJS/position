@@ -1,4 +1,3 @@
-import observer from "@cocreate/observer";
 import Position from "./draggable/engine.js";
 
 const selector = "[draggable]";
@@ -32,31 +31,8 @@ export function initElements(elements) {
 	for (const element of elements) initElement(element);
 }
 
-function refresh(node) {
-	if (node.nodeType !== 1) return;
-	if (node.matches(selector)) initElement(node);
-	initElements(node.querySelectorAll(selector));
-}
-
 export function init() {
 	initElements(document.querySelectorAll(selector));
 }
-
-observer.init({
-	name: "positionDraggableAddedNodes",
-	types: ["addedNodes"],
-	selector,
-	callback: mutation => refresh(mutation.target)
-});
-
-observer.init({
-	name: "positionDraggableAttributes",
-	types: ["attributes"],
-	attributeFilter: ["draggable"],
-	selector,
-	callback: mutation => initElement(mutation.target)
-});
-
-init();
 
 export default { init, initElement, initElements };

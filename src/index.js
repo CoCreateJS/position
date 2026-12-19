@@ -81,7 +81,7 @@ function resolveDrag(event) {
 	const scopes = path.filter(node => node.matches(dragScopeSelector));
 	const element = path.find(node => {
 		if (!node.matches("[draggable]") &&
-			!(node.position?._positionController && node.position.options?.draggable)) return false;
+			!(node.position?._positionController && node.position.explicitDraggable === true)) return false;
 		const handle = node.querySelector("[drag-handle]");
 		return !handle || handle === target || handle.contains(target);
 	});
@@ -202,7 +202,11 @@ export function init() {
  * @environment client
  */
 export function initElement(element, options) {
-	return loadDraggable().then(module => module?.initElement(element, options));
+	return loadDraggable().then(module => {
+		const position = module?.initElement(element, options);
+		if (position) position.explicitDraggable = options?.draggable;
+		return position;
+	});
 }
 
 /**
