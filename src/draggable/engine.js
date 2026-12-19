@@ -90,9 +90,6 @@ position.prototype = {
                     iframeContent.addEventListener('mousedown', function (e) {
                         self._selectElement(e.detail.element)
                     })
-                    if (self._usesPositionReference?.()) {
-                        self._watchReferenceFrame?.(self.iframe, iframeContent);
-                    }
                 });
             }
 
@@ -100,17 +97,16 @@ position.prototype = {
 
             this._documentMouseMove = function (e) {
                 if (!self.clickedInfo?.isMoving) return;
-                if (e.detail?.document?.defaultView?.frameElement) return;
                 const pointerEvent = normalizeEvent(e);
                 pointerEvent.preventDefault();
                 self._clearDocumentSelection();
-                self._onMove(pointerEvent, self._getFrameReference?.(e));
+                self._onMove(...self._dragEventContext(pointerEvent));
             };
             this._documentMouseUp = function (e) {
                 if (!self.clickedInfo?.isMoving) return;
-                if (e.detail?.document?.defaultView?.frameElement) return;
                 const pointerEvent = normalizeEvent(e);
-                self._onUp(pointerEvent, false, self._getFrameReference?.(e));
+                const [pointer, reference] = self._dragEventContext(pointerEvent);
+                self._onUp(pointer, false, reference);
                 pointerEvent.preventDefault();
             };
             this._documentTouchMove = function (e) {
@@ -119,14 +115,14 @@ position.prototype = {
                 pointerEvent.preventDefault();
                 self._clearDocumentSelection();
                 const touch = pointerEvent.touches[0];
-                self._onMove(touch, self._getFrameReference?.(e, touch));
+                self._onMove(...self._dragEventContext(pointerEvent, touch));
             };
             this._documentTouchEnd = function (e) {
                 if (!self.clickedInfo?.isMoving) return;
-                if (e.detail?.document?.defaultView?.frameElement) return;
                 const pointerEvent = normalizeEvent(e);
                 const touch = pointerEvent.changedTouches?.[0] || pointerEvent;
-                self._onUp(touch, pointerEvent.type === "touchcancel", self._getFrameReference?.(e, touch));
+                const [pointer, reference] = self._dragEventContext(pointerEvent, touch);
+                self._onUp(pointer, pointerEvent.type === "touchcancel", reference);
             };
             this._documentBlur = function () {
                 self._onUp(null, true);
@@ -282,7 +278,13 @@ position.prototype = {
             width: [style.getPropertyValue("--position-moving-width"), style.getPropertyPriority("--position-moving-width")],
             height: [style.getPropertyValue("--position-moving-height"), style.getPropertyPriority("--position-moving-height")]
         };
-        this._createFrameOverlays?.();
+    },
+
+    _dragEventContext: function (event, pointer = event) {
+        const doc = event.document || this.el.ownerDocument;
+        const reference = { x: pointer.clientX, y: pointer.clientY, document: doc, element: event.target };
+        const point = mapPointToTop(doc, reference.x, reference.y);
+        return [{ clientX: point.x, clientY: point.y, document: doc, target: event.target }, reference];
     },
 
     _onMove: function (e, reference) {
