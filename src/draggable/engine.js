@@ -68,55 +68,29 @@ position.prototype = {
     constructor: position,
 
     _initEvent: function () {
-        if (!this.eventsInitialized) {
-            this.eventsInitialized = true;
-            const self = this;
-            this.__setRectInfo();
-
-            this._documentMouseMove = function (e) {
-                if (!self.clickedInfo?.isMoving) return;
-
-                const pointerEvent = normalizeEvent(e);
-                pointerEvent.preventDefault();
-                self._clearDocumentSelection();
-                const { pointer, reference } = self._dragEventContext(e, pointerEvent);
-                self._onMove(pointer, reference);
-            };
-            this._documentMouseUp = function (e) {
-                if (!self.clickedInfo?.isMoving) return;
-
-                const pointerEvent = normalizeEvent(e);
-                const { pointer, reference } = self._dragEventContext(e, pointerEvent);
-                self._onUp(pointer, false, reference);
-                pointerEvent.preventDefault();
-            };
-            this._documentTouchMove = function (e) {
-                const pointerEvent = normalizeEvent(e);
-                if (!self.clickedInfo?.isMoving || !pointerEvent.touches?.length) return;
-
-                pointerEvent.preventDefault();
-                self._clearDocumentSelection();
-                const touch = pointerEvent.touches[0];
-                const { pointer, reference } = self._dragEventContext(e, touch);
-                self._onMove(pointer, reference);
-            };
-            this._documentTouchEnd = function (e) {
-                if (!self.clickedInfo?.isMoving) return;
-
-                const pointerEvent = normalizeEvent(e);
-                const touch = pointerEvent.changedTouches?.[0] || pointerEvent;
-                const { pointer, reference } = self._dragEventContext(e, touch);
-                self._onUp(pointer, pointerEvent.type === "touchcancel", reference);
-            };
-            this._documentBlur = function () {
-                self._onUp(null, true);
-            };
-        }
-
+        this.__setRectInfo();
     },
 
-    _dragEventContext: function (event, pointer) {
+    _handleDragEvent: function (event) {
+        if (!this.clickedInfo?.isMoving) return;
         const context = normalizeEvent(event);
+        const release = event.type === "mouseup" || event.type === "touchend" || event.type === "touchcancel";
+        if (event.type === "touchcancel") {
+            this._onUp(null, true);
+            return;
+        }
+        const input = event.type.startsWith("touch")
+            ? (release ? context.changedTouches?.[0] : context.touches?.[0])
+            : context;
+        if (!input) return;
+        context.preventDefault();
+        if (!release) this._clearDocumentSelection();
+        const { pointer, reference } = this._dragEventContext(event, input, context);
+        if (release) this._onUp(pointer, false, reference);
+        else this._onMove(pointer, reference);
+    },
+
+    _dragEventContext: function (event, pointer, context = normalizeEvent(event)) {
         const sourceDocument = context.document || document;
         const sourcePoint = { x: pointer.clientX, y: pointer.clientY, document: sourceDocument };
         const topPoint = sourceDocument === document ? sourcePoint : pointToDocument(sourcePoint, document);
@@ -187,7 +161,7 @@ position.prototype = {
             if (!this.clickedInfo?.isMoving) return;
             this._selectElement();
             this._bindDocumentDrag();
-            this._startAutoScroll(event.touches?.[0] || event);
+            this._startAutoScroll();
         }, 200);
     },
 
@@ -207,21 +181,20 @@ position.prototype = {
 
     _bindDocumentDrag: function () {
         this._unbindDocumentDrag();
-        document.addEventListener('mousemove', this._documentMouseMove);
-        document.addEventListener('mouseup', this._documentMouseUp, true);
-        document.addEventListener('touchmove', this._documentTouchMove, { passive: false });
-        document.addEventListener('touchend', this._documentTouchEnd, true);
-        document.addEventListener('touchcancel', this._documentTouchEnd, true);
-        window.addEventListener('blur', this._documentBlur);
+        const controller = this.dragController = new AbortController();
+        const signal = controller.signal;
+        const handle = event => this._handleDragEvent(event);
+        for (const type of ["mousemove", "mouseup", "touchmove", "touchend", "touchcancel"]) {
+            document.addEventListener(type, handle, {
+                signal, passive: false, capture: type !== "mousemove" && type !== "touchmove"
+            });
+        }
+        window.addEventListener("blur", () => this._onUp(null, true), { signal });
     },
 
     _unbindDocumentDrag: function () {
-        document.removeEventListener('mousemove', this._documentMouseMove);
-        document.removeEventListener('mouseup', this._documentMouseUp, true);
-        document.removeEventListener('touchmove', this._documentTouchMove);
-        document.removeEventListener('touchend', this._documentTouchEnd, true);
-        document.removeEventListener('touchcancel', this._documentTouchEnd, true);
-        window.removeEventListener('blur', this._documentBlur);
+        this.dragController?.abort();
+        this.dragController = null;
     },
 
     _onDown: function (e, delegated = false) {
