@@ -1,6 +1,5 @@
 import observer from "@cocreate/observer";
 import { queryElements } from "@cocreate/utils";
-import { relayEvents } from "@cocreate/utils/iframe";
 import { resolveEventOperator } from "./eventOperator.js";
 import { dispatch } from "./helpers/events.js";
 
@@ -408,7 +407,6 @@ function initTriggers(elements) {
 
 export function init() {
 	refresh(document.documentElement);
-	relayEvents(document.querySelectorAll("iframe"));
 }
 
 export function refresh(node) {
@@ -416,13 +414,6 @@ export function refresh(node) {
 	initTriggers([node]);
 	initTriggers(node.querySelectorAll(positionConfigSelector));
 }
-
-observer.init({
-	name: "positionIframeEventRelayAddedNodes",
-	types: ["addedNodes"],
-	selector: "iframe",
-	callback: mutation => relayEvents([mutation.target])
-});
 
 observer.init({
 	name: "positionPlacementAddedNodes",

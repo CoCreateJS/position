@@ -83,34 +83,21 @@ position.prototype = {
         if (!this.eventsInitialized) {
             this.eventsInitialized = true;
             const self = this;
-            this.iframe = this.el.querySelector('iframe')
-            if (this.iframe) {
-                this.iframe.addEventListener('load', function () {
-                    const iframeContent = self.iframe.contentDocument;
-                    iframeContent.addEventListener('mousedown', function (e) {
-                        self._selectElement(e.detail.element)
-                    })
-                    if (self._usesPositionReference?.()) {
-                        self._watchReferenceFrame?.(self.iframe, iframeContent);
-                    }
-                });
-            }
-
             this.__setRectInfo();
 
             this._documentMouseMove = function (e) {
                 if (!self.clickedInfo?.isMoving) return;
-                if (e.detail?.document?.defaultView?.frameElement) return;
                 const pointerEvent = normalizeEvent(e);
                 pointerEvent.preventDefault();
                 self._clearDocumentSelection();
-                self._onMove(pointerEvent, self._getFrameReference?.(e));
+                const { pointer, reference } = self._dragEventContext(e, pointerEvent);
+                self._onMove(pointer, reference);
             };
             this._documentMouseUp = function (e) {
                 if (!self.clickedInfo?.isMoving) return;
-                if (e.detail?.document?.defaultView?.frameElement) return;
                 const pointerEvent = normalizeEvent(e);
-                self._onUp(pointerEvent, false, self._getFrameReference?.(e));
+                const { pointer, reference } = self._dragEventContext(e, pointerEvent);
+                self._onUp(pointer, false, reference);
                 pointerEvent.preventDefault();
             };
             this._documentTouchMove = function (e) {
@@ -119,14 +106,15 @@ position.prototype = {
                 pointerEvent.preventDefault();
                 self._clearDocumentSelection();
                 const touch = pointerEvent.touches[0];
-                self._onMove(touch, self._getFrameReference?.(e, touch));
+                const { pointer, reference } = self._dragEventContext(e, touch);
+                self._onMove(pointer, reference);
             };
             this._documentTouchEnd = function (e) {
                 if (!self.clickedInfo?.isMoving) return;
-                if (e.detail?.document?.defaultView?.frameElement) return;
                 const pointerEvent = normalizeEvent(e);
                 const touch = pointerEvent.changedTouches?.[0] || pointerEvent;
-                self._onUp(touch, pointerEvent.type === "touchcancel", self._getFrameReference?.(e, touch));
+                const { pointer, reference } = self._dragEventContext(e, touch);
+                self._onUp(pointer, pointerEvent.type === "touchcancel", reference);
             };
             this._documentBlur = function () {
                 self._onUp(null, true);
@@ -140,6 +128,19 @@ position.prototype = {
             dragTargetEl.addEventListener('mousedown', (e) => this._handlePointerDown(e));
         }
 
+    },
+
+    _dragEventContext: function (event, pointer) {
+        const context = normalizeEvent(event);
+        const sourceDocument = context.document || document;
+        const point = mapPointToTop(sourceDocument, pointer.clientX, pointer.clientY);
+        const reference = this._getFrameReference?.(event, pointer) || {
+            x: pointer.clientX,
+            y: pointer.clientY,
+            document: sourceDocument,
+            element: event.detail?.target
+        };
+        return { pointer: { clientX: point.x, clientY: point.y, document: point.document }, reference };
     },
 
     _handlePointerDown: function (event) {

@@ -10,7 +10,6 @@ const scopeSelector = [
 	"[snappable-query][draggable-query]",
 	"[snappable-query][clonable-query]"
 ].join(", ");
-const hoveredDocuments = new WeakSet();
 
 function getEditorDetails(element) {
 	const current = element?.editor;
@@ -104,29 +103,6 @@ async function insertIntoEditor({ instance, target, position, value, hasValue, m
 	return true;
 }
 
-function trackHoveredDocument(doc) {
-	if (!doc || hoveredDocuments.has(doc)) return;
-	hoveredDocuments.add(doc);
-	const update = event => {
-		doc.hoveredElement = event.target;
-		if (doc.documentElement) doc.documentElement.hoveredElement = event.target;
-		const frame = doc.defaultView?.frameElement;
-		if (frame) frame.hoveredElement = event.target;
-	};
-	doc.addEventListener("mouseover", update);
-	doc.addEventListener("mousemove", update);
-}
-
-function mapFramePoint(frame, x, y) {
-	const rect = frame.getBoundingClientRect();
-	const scaleX = frame.offsetWidth ? rect.width / frame.offsetWidth : 1;
-	const scaleY = frame.offsetHeight ? rect.height / frame.offsetHeight : 1;
-	return {
-		x: rect.left + (frame.clientLeft + x) * scaleX,
-		y: rect.top + (frame.clientTop + y) * scaleY
-	};
-}
-
 const snappableMethods = {
 	_shouldDelegateDrag() {
 		const scope = this.el.closest(scopeSelector);
@@ -152,13 +128,11 @@ const snappableMethods = {
 		this.reference = null;
 		this._setActiveDroppable(null);
 		this._removePositionMarker();
-		this._initReferenceTracking();
 	},
 
 	_updateSnappableReference(x, y, doc, hoveredElement) {
 		if (!this._usesPositionReference()) return;
 		this._prepareReferenceTargets();
-		this._initReferenceTracking();
 		this._updateReference(x, y, doc, hoveredElement);
 	},
 
@@ -238,36 +212,6 @@ const snappableMethods = {
 		this.frameOverlays = null;
 	},
 
-	_initReferenceTracking() {
-		if (!this._usesPositionReference() || this.referenceTrackingInitialized) return;
-		this.referenceTrackingInitialized = true;
-		trackHoveredDocument(this.el.ownerDocument);
-		const watchFrame = frame => {
-			try {
-				if (frame.contentDocument?.readyState === "complete")
-					this._watchReferenceFrame(frame, frame.contentDocument);
-				else frame.addEventListener("load", () => {
-					try { this._watchReferenceFrame(frame, frame.contentDocument); } catch {}
-				}, { once: true });
-			} catch {}
-		};
-		this.el.ownerDocument.querySelectorAll("iframe").forEach(watchFrame);
-		const enclosingFrame = this.el.ownerDocument.defaultView?.frameElement;
-		if (enclosingFrame) watchFrame(enclosingFrame);
-		const MutationObserver = this.el.ownerDocument.defaultView.MutationObserver;
-		this.referenceObserver = new MutationObserver(mutations => {
-			for (const mutation of mutations) for (const node of mutation.addedNodes) {
-				if (node.nodeType !== 1) continue;
-				if (node.matches("iframe")) watchFrame(node);
-				node.querySelectorAll?.("iframe").forEach(watchFrame);
-			}
-		});
-		this.referenceObserver.observe(this.el.ownerDocument.documentElement, {
-			childList: true,
-			subtree: true
-		});
-	},
-
 	_usesPositionReference() {
 		return this.el.hasAttribute("position-reference") || !!this.referenceQuerySelector;
 	},
@@ -284,49 +228,6 @@ const snappableMethods = {
 			element: this.referenceQueryElement || this.dragScope || this.el,
 			selector
 		}));
-	},
-
-	_watchReferenceFrame(frame, frameDocument) {
-		if (!frameDocument) return;
-		if (frame.positionReferenceDocument !== frameDocument) {
-			frame.positionReferenceDocument = frameDocument;
-			trackHoveredDocument(frameDocument);
-			const update = event => {
-				const pointer = event.changedTouches?.[0] || event;
-				frame.dispatchEvent(new CustomEvent("position-reference-move", {
-					detail: { type: event.type, element: event.target, x: pointer.clientX, y: pointer.clientY, document: frameDocument, originalEvent: event }
-				}));
-			};
-			frameDocument.addEventListener("mouseover", update);
-			frameDocument.addEventListener("mousemove", update);
-			frameDocument.addEventListener("mouseup", update);
-			frameDocument.addEventListener("touchmove", update, { passive: false });
-			frameDocument.addEventListener("touchend", update);
-			frameDocument.addEventListener("touchcancel", update);
-		}
-		if (!frame.positionReferenceInstances) frame.positionReferenceInstances = new WeakSet();
-		if (frame.positionReferenceInstances.has(this)) return;
-		frame.positionReferenceInstances.add(this);
-		frame.addEventListener("position-reference-move", event => {
-			if (!this.clickedInfo?.isMoving) {
-				if (["mouseup", "touchend", "touchcancel"].includes(event.detail.type))
-					this._cancelPendingDragStart();
-				return;
-			}
-			if (event.detail.type === "touchmove") event.detail.originalEvent?.preventDefault();
-			const point = mapFramePoint(frame, event.detail.x, event.detail.y);
-			const reference = {
-				x: event.detail.x,
-				y: event.detail.y,
-				document: event.detail.document,
-				element: event.detail.element
-			};
-			if (event.detail.type === "mouseup" || event.detail.type === "touchend" || event.detail.type === "touchcancel") {
-				this._onUp({ clientX: point.x, clientY: point.y }, event.detail.type === "touchcancel", reference);
-				return;
-			}
-			this._onMove({ clientX: point.x, clientY: point.y }, reference);
-		});
 	},
 
 	_setActiveDroppable(container) {

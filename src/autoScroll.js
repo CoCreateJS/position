@@ -73,7 +73,6 @@ export function createAutoScroll({ element, isActive, onScroll, onCancel }) {
 		ownerFrames.push(frame);
 	const view = rootDocument.defaultView;
 	const controller = new AbortController();
-	const documents = new Set();
 	let pointer = null, animation = null, previousTime = null;
 	let scrollTarget = null, remainder = 0, direction = 0, stopped = false;
 
@@ -95,7 +94,6 @@ export function createAutoScroll({ element, isActive, onScroll, onCancel }) {
 		if (animation !== null) view.cancelAnimationFrame(animation);
 		animation = null;
 		pointer = null;
-		documents.clear();
 	}
 
 	function cancel() {
@@ -104,27 +102,7 @@ export function createAutoScroll({ element, isActive, onScroll, onCancel }) {
 		onCancel();
 	}
 
-	function watch(document) {
-		if (documents.has(document)) return;
-		documents.add(document);
-		const options = { capture: true, signal: controller.signal };
-		const move = event => {
-			const point = event.touches?.[0] || event;
-			update({ x: point.clientX, y: point.clientY, document });
-		};
-		document.addEventListener("mousemove", move, options);
-		document.addEventListener("touchmove", move, options);
-		for (const event of ["mouseup", "touchend"])
-			document.addEventListener(event, stop, options);
-		document.addEventListener("touchcancel", cancel, options);
-		document.defaultView.addEventListener("blur", cancel, { signal: controller.signal });
-		document.addEventListener("visibilitychange", () => {
-			if (document.hidden) cancel();
-		}, { signal: controller.signal });
-	}
-
 	function targetsAt(point) {
-		watch(point.document);
 		const targets = [];
 		const target = point.document.elementsFromPoint(point.x, point.y).find(node =>
 			node !== element && !element.contains(node) &&
@@ -206,8 +184,10 @@ export function createAutoScroll({ element, isActive, onScroll, onCancel }) {
 		if (!stopped) animation = view.requestAnimationFrame(tick);
 	}
 
-	watch(rootDocument);
-	watch(ownerDocument);
+	view.addEventListener("blur", cancel, { signal: controller.signal });
+	rootDocument.addEventListener("visibilitychange", () => {
+		if (rootDocument.hidden) cancel();
+	}, { signal: controller.signal });
 	animation = view.requestAnimationFrame(tick);
 	return { update, stop };
 }
