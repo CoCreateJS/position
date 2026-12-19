@@ -24,10 +24,7 @@ function load(getPromise, setPromise, importer) {
 	let promise = getPromise();
 	if (!promise) {
 		promise = importer()
-			.then(module => {
-				module.init?.();
-				return module.default || module;
-			})
+			.then(module => module.default || module)
 			.catch(error => {
 				setPromise(undefined);
 				throw error;
