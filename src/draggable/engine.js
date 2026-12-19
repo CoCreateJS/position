@@ -75,7 +75,7 @@ position.prototype = {
 
             this._documentMouseMove = function (e) {
                 if (!self.clickedInfo?.isMoving) return;
-                self._updateFrameOverlays?.();
+
                 const pointerEvent = normalizeEvent(e);
                 pointerEvent.preventDefault();
                 self._clearDocumentSelection();
@@ -84,7 +84,7 @@ position.prototype = {
             };
             this._documentMouseUp = function (e) {
                 if (!self.clickedInfo?.isMoving) return;
-                self._updateFrameOverlays?.();
+
                 const pointerEvent = normalizeEvent(e);
                 const { pointer, reference } = self._dragEventContext(e, pointerEvent);
                 self._onUp(pointer, false, reference);
@@ -93,7 +93,7 @@ position.prototype = {
             this._documentTouchMove = function (e) {
                 const pointerEvent = normalizeEvent(e);
                 if (!self.clickedInfo?.isMoving || !pointerEvent.touches?.length) return;
-                self._updateFrameOverlays?.();
+
                 pointerEvent.preventDefault();
                 self._clearDocumentSelection();
                 const touch = pointerEvent.touches[0];
@@ -102,7 +102,7 @@ position.prototype = {
             };
             this._documentTouchEnd = function (e) {
                 if (!self.clickedInfo?.isMoving) return;
-                self._updateFrameOverlays?.();
+
                 const pointerEvent = normalizeEvent(e);
                 const touch = pointerEvent.changedTouches?.[0] || pointerEvent;
                 const { pointer, reference } = self._dragEventContext(e, touch);
@@ -119,7 +119,7 @@ position.prototype = {
         const context = normalizeEvent(event);
         const sourceDocument = context.document || document;
         const sourcePoint = { x: pointer.clientX, y: pointer.clientY, document: sourceDocument };
-        const topPoint = pointToDocument(sourcePoint, topDocument(sourceDocument));
+        const topPoint = sourceDocument === document ? sourcePoint : pointToDocument(sourcePoint, document);
         const viewport = sourceDocument.documentElement;
         const outsideSourceDocument = pointer.clientX < 0 || pointer.clientY < 0 ||
             pointer.clientX >= viewport.clientWidth || pointer.clientY >= viewport.clientHeight;
@@ -128,7 +128,7 @@ position.prototype = {
             ...referencePoint,
             element: context.target
         };
-        const requiresHitTest = this._usesPositionReference?.() || context.target?.__positionFrame;
+        const requiresHitTest = this._usesPositionReference?.() || context.target === this.dragOverlay || event.type.startsWith("touch");
         const reference = requiresHitTest ? hitTest(referencePoint, this.el)[0] || fallbackReference : fallbackReference;
         return { pointer: { clientX: topPoint?.x, clientY: topPoint?.y, document: topPoint?.document }, reference };
     },
@@ -262,7 +262,11 @@ position.prototype = {
             width: [style.getPropertyValue("--position-moving-width"), style.getPropertyPriority("--position-moving-width")],
             height: [style.getPropertyValue("--position-moving-height"), style.getPropertyPriority("--position-moving-height")]
         };
-        // Experimental checkpoint: rely on native and relayed pointer events.
+        const overlay = this.dragOverlay = document.createElement("div");
+        overlay.className = "position-drag-overlay";
+        overlay.setAttribute("aria-hidden", "true");
+        overlay.style.cssText = "position:fixed;inset:0;z-index:2147483646;background:transparent;pointer-events:auto;cursor:grabbing";
+        (document.body || document.documentElement).appendChild(overlay);
     },
 
     _onMove: function (e, reference) {
@@ -296,7 +300,7 @@ position.prototype = {
                 element: this.el,
                 isActive: () => this.clickedInfo === drag && drag.isMoving,
                 onScroll: (pointer, reference) => {
-                    this._updateFrameOverlays?.();
+
                     this._onMove(pointer, reference);
                 },
                 onCancel: () => this._onUp(null, true)
@@ -431,6 +435,8 @@ position.prototype = {
     },
 
     _onUp: function (e, cancelled = false, reference) {
+        this.dragOverlay?.remove();
+        this.dragOverlay = null;
         this.autoScroll?.stop();
         this.autoScroll = null;
         this.autoScrollPointer = null;

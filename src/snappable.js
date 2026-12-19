@@ -166,58 +166,6 @@ const snappableMethods = {
 	_clearSnappableState() {
 		this._removePositionMarker();
 		this._setActiveDroppable(null);
-		this._removeFrameOverlays();
-	},
-
-	_createFrameOverlays() {
-		if (!this.dropQuerySelector) return;
-		const doc = topDocument(this.el.ownerDocument);
-		if (!doc || doc !== document) return;
-		this.frameOverlays ||= new Map();
-		if (!this.frameOverlayController) {
-			const controller = this.frameOverlayController = new AbortController();
-			doc.addEventListener("scroll", () => this._updateFrameOverlays(), {
-				capture: true, signal: controller.signal
-			});
-			doc.defaultView.addEventListener("resize", () => this._updateFrameOverlays(), {
-				signal: controller.signal
-			});
-		}
-		this._updateFrameOverlays();
-	},
-
-	_updateFrameOverlays() {
-		if (!this.frameOverlays) return;
-		const doc = document;
-		for (const [frame, overlay] of this.frameOverlays) {
-			if (frame.isConnected && frame.ownerDocument === doc && frame.getRootNode() === doc) continue;
-			overlay.remove();
-			this.frameOverlays.delete(frame);
-		}
-		for (const frame of doc.querySelectorAll("iframe")) {
-			let overlay = this.frameOverlays.get(frame);
-			if (!overlay) {
-				overlay = doc.createElement("div");
-				overlay.className = "position-iframe-overlay";
-				overlay.setAttribute("aria-hidden", "true");
-				overlay.style.cssText = "position:fixed;z-index:2147483646;background:transparent;border:0;pointer-events:auto;cursor:grabbing";
-				overlay.__positionFrame = frame;
-				(doc.body || doc.documentElement).appendChild(overlay);
-				this.frameOverlays.set(frame, overlay);
-			}
-			const rect = frame.getBoundingClientRect();
-			Object.assign(overlay.style, {
-				left: `${rect.left}px`, top: `${rect.top}px`,
-				width: `${rect.width}px`, height: `${rect.height}px`
-			});
-		}
-	},
-
-	_removeFrameOverlays() {
-		this.frameOverlayController?.abort();
-		this.frameOverlayController = null;
-		for (const overlay of this.frameOverlays?.values() || []) overlay.remove();
-		this.frameOverlays = null;
 	},
 
 	_usesPositionReference() {
