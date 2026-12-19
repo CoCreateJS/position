@@ -266,7 +266,6 @@ position.prototype = {
     },
 
     _onMove: function (e, reference) {
-        this._updateFrameOverlays?.();
         this.previewPoint = { x: e.clientX, y: e.clientY, document: e.document || topDocument(this.el.ownerDocument) };
         const pointerDocument = reference?.document ?? e.document ?? this.el.ownerDocument;
         this.autoScrollPointer = {
@@ -296,7 +295,10 @@ position.prototype = {
             this.autoScroll = createAutoScroll({
                 element: this.el,
                 isActive: () => this.clickedInfo === drag && drag.isMoving,
-                onScroll: (pointer, reference) => this._onMove(pointer, reference),
+                onScroll: (pointer, reference) => {
+                    this._updateFrameOverlays?.();
+                    this._onMove(pointer, reference);
+                },
                 onCancel: () => this._onUp(null, true)
             });
             this.autoScroll.update(this.autoScrollPointer);
