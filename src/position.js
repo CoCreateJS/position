@@ -39,6 +39,14 @@ function attachPlacement(element) {
 	};
 }
 
+function eventProperties(event, keys) {
+	const properties = {};
+	for (const key of keys) {
+		if (event?.[key] !== undefined) properties[key] = event[key];
+	}
+	return properties;
+}
+
 function getEventSnapshot(event, trigger) {
 	const detail = event?.detail && typeof event.detail === "object" ? event.detail : {};
 	const originalEvent = detail.originalEvent || event;
@@ -52,18 +60,9 @@ function getEventSnapshot(event, trigger) {
 		(target?.nodeType === 9 ? target : target?.ownerDocument) ||
 		originalEvent?.view?.document || null;
 	const relayTarget = detail.originalEvent ? event.target : null;
-	const pointer = {};
-	for (const key of ["pointerId", "pointerType", "isPrimary", "button", "buttons", "pressure", "tiltX", "tiltY", "twist", "clientX", "clientY", "pageX", "pageY", "screenX", "screenY"]) {
-		if (originalEvent?.[key] !== undefined) pointer[key] = originalEvent[key];
-	}
-	const keyboard = {};
-	for (const key of ["key", "code", "repeat", "altKey", "ctrlKey", "metaKey", "shiftKey"]) {
-		if (originalEvent?.[key] !== undefined) keyboard[key] = originalEvent[key];
-	}
-	const input = {};
-	for (const key of ["inputType", "data", "dataTransfer"]) {
-		if (originalEvent?.[key] !== undefined) input[key] = originalEvent[key];
-	}
+	const pointer = eventProperties(originalEvent, ["pointerId", "pointerType", "isPrimary", "button", "buttons", "pressure", "tiltX", "tiltY", "twist", "clientX", "clientY", "pageX", "pageY", "screenX", "screenY"]);
+	const keyboard = eventProperties(originalEvent, ["key", "code", "repeat", "altKey", "ctrlKey", "metaKey", "shiftKey"]);
+	const input = eventProperties(originalEvent, ["inputType", "data", "dataTransfer"]);
 
 	return {
 		type: event?.type || originalEvent?.type || "",
@@ -169,24 +168,18 @@ function place(element, anchor, options = {}) {
 	element.style.height = `${rect.height}px`;
 	if (element.position) {
 		element.position.isSnap = false;
-		if (options.context) {
-			updatePositionContext(element, {
-				...options.context,
-				rect: getRectSnapshot(rect),
-				active: true
-			});
-		} else {
-			updatePositionContext(element, {
+		updatePositionContext(element, {
+			...(options.context || {
 				trigger: null,
 				event: null,
 				query: { selector: null, elements: [anchor], element: anchor },
 				queryElement: anchor,
 				queryElements: [anchor],
-				boxType,
-				rect: getRectSnapshot(rect),
-				active: true
-			});
-		}
+				boxType
+			}),
+			rect: getRectSnapshot(rect),
+			active: true
+		});
 	}
 	dispatch(element, "element-positioned");
 	return true;
