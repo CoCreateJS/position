@@ -456,8 +456,7 @@ position.prototype = {
             if (ownerPoint) this.__getBoundStatus({ ...e, clientX: ownerPoint.x, clientY: ownerPoint.y });
         }
         this._finishSnappableReference?.(e, reference);
-        if (!this.dropQuerySelector &&
-            !(this.snapQuerySelector && this.reference) && !this.isParked) {
+        if (this._canViewportSnap()) {
             const snap_info = this._getViewportSnapArea();
 
             if (snap_info && !this.isSnap) {
@@ -466,14 +465,7 @@ position.prototype = {
                 this.isSnap = true;
             }
 
-            let ghost_info = {
-                x: this.point.clientX - this.clickedInfo.x,
-                y: this.point.clientY - this.clickedInfo.y,
-                w: this.dragOriginRect.width,
-                h: this.dragOriginRect.height
-            }
-
-            this._snapGhostProcess(ghost_info)
+            this._snapGhostProcess({ type: "hide" });
         }
 
     },
@@ -566,44 +558,25 @@ position.prototype = {
         style.boxSizing = "border-box";
     },
 
+    _canViewportSnap: function () {
+        return !this.dropQuerySelector && !(this.snapQuerySelector && this.reference) && !this.isParked;
+    },
+
     __animate: function () {
-        let c_info = this.clickedInfo;
+        const info = this.clickedInfo;
+        if (!info?.isMoving) return;
 
-        let eventName = null;
-
-        if (c_info && c_info.isMoving) {
-            /**
-             * Ghost Process
-             **/
-
-            const snapArea = this._getViewportSnapArea();
-            const ghost_info = snapArea
-                ? { ...snapArea, type: "show" }
-                : {
-                    x: this.point.clientX - this.clickedInfo.x,
-                    y: this.point.clientY - this.clickedInfo.y,
-                    w: this.dragOriginRect.width,
-                    h: this.dragOriginRect.height,
-                    type: "hide"
-                };
-
-            if (ghost_info && !this.dropQuerySelector &&
-                !(this.snapQuerySelector && this.reference) && !this.isParked && !this.isSnap) {
-                this._snapGhostProcess(ghost_info)
-            }
-
-            if (this.isSnap) this.isSnap = false;
-            this._moveDragPreview();
-
-            eventName = "element-moving";
-            if (c_info.isChangeStart) {
-                this.clickedInfo.isChangeStart = false;
-                eventName = "element-movestart";
-            }
-
-            this.createEvent(eventName)
-            return;
+        if (this._canViewportSnap() && !this.isSnap) {
+            const area = this._getViewportSnapArea();
+            this._snapGhostProcess(area ? { ...area, type: "show" } : { type: "hide" });
         }
+
+        if (this.isSnap) this.isSnap = false;
+        this._moveDragPreview();
+
+        const eventName = info.isChangeStart ? "element-movestart" : "element-moving";
+        if (info.isChangeStart) info.isChangeStart = false;
+        this.createEvent(eventName);
     },
 
     minMax() {
