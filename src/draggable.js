@@ -12,7 +12,8 @@ export function initElement(element, options = {}) {
 		const position = new Position(element, element.parentElement, {
 			draggable,
 			dragScope,
-			delegated: options.delegated
+			delegated: options.delegated,
+			...(options.dragType ? { dragType: options.dragType } : {})
 		});
 		if (previous?.place) position.place = previous.place;
 		if (previous?.unplace) position.unplace = previous.unplace;

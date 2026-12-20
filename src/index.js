@@ -123,12 +123,6 @@ async function initiateDrag(event) {
 			delegated: false,
 			dragType: "draggable"
 		});
-		Object.assign(position.options, {
-			draggable: true,
-			dragScope: null,
-			delegated: false,
-			dragType: "draggable"
-		});
 		pointer.__positionDelegated = false;
 		pointer.__positionHandled = true;
 		position._handlePointerDown(pointer);

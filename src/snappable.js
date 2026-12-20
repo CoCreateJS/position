@@ -367,7 +367,6 @@ export function initiateScopeDrag(scope, event) {
 	if (handle && handle !== pointerEvent.target && !handle.contains(pointerEvent.target)) return false;
 	const dragType = clonableMatches.has(element) ? "clonable" : "draggable";
 	const position = initElement(element, { draggable: true, dragScope: scope, dragType, delegated: true });
-	Object.assign(position.options, { draggable: true, dragScope: scope, delegated: true, dragType });
 	pointerEvent.__positionDelegated = true;
 	pointerEvent.__positionHandled = true;
 	position._handlePointerDown(pointerEvent);
