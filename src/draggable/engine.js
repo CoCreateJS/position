@@ -433,6 +433,8 @@ position.prototype = {
             this.snapGhostEl = null;
             if (this.dragPreviewStarted) this._finishMoving();
             this._clearSnappableState?.();
+            this.referenceQueryTargets = null;
+            this.referenceQueryElement = null;
             this.clickedInfo = null;
             this.previewPoint = null;
             this.finishingDrag = false;
