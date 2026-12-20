@@ -13,23 +13,16 @@ const dragScopeSelector = [
 ].join(", ");
 const initiatedEvents = new WeakSet();
 
-let draggablePromise;
-let snappablePromise;
-let placementPromise;
+const promises = {};
 
-function load(getPromise, setPromise, importer) {
+function load(feature, importer) {
 	if (!isTopLevel) return Promise.resolve();
-	let promise = getPromise();
-	if (!promise) {
-		promise = importer()
-			.then(module => module.default || module)
-			.catch(error => {
-				setPromise(undefined);
-				throw error;
-			});
-	}
-	setPromise(promise);
-	return promise;
+	return promises[feature] ||= importer()
+		.then(module => module.default || module)
+		.catch(error => {
+			delete promises[feature];
+			throw error;
+		});
 }
 
 /**
@@ -38,7 +31,7 @@ function load(getPromise, setPromise, importer) {
  * @environment client
  */
 function loadDraggable() {
-	return load(() => draggablePromise, value => { draggablePromise = value; },
+	return load("draggable",
 		() => import(/* webpackChunkName: "position-draggable" */ "./draggable.js"));
 }
 
@@ -48,7 +41,7 @@ function loadDraggable() {
  * @environment client
  */
 function loadSnappable() {
-	return load(() => snappablePromise, value => { snappablePromise = value; },
+	return load("snappable",
 		() => import(/* webpackChunkName: "position-snappable" */ "./snappable.js"));
 }
 
@@ -58,7 +51,7 @@ function loadSnappable() {
  * @environment client
  */
 function loadPlacement() {
-	return load(() => placementPromise, value => { placementPromise = value; },
+	return load("placement",
 		() => import(/* webpackChunkName: "position-placement" */ "./position.js"));
 }
 
@@ -178,7 +171,7 @@ start();
  */
 export function init() {
 	start();
-	return Promise.all([draggablePromise, snappablePromise, placementPromise].filter(Boolean));
+	return Promise.all([promises.draggable, promises.snappable, promises.placement].filter(Boolean));
 }
 
 /**
