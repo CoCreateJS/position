@@ -53,19 +53,15 @@ const snappableMethods = {
 	},
 
 	_completeSnappableDrop() {
-		if (this.dropQuerySelector) {
-			if (!this.reference) {
-				this._restoreOriginalStyle();
-				return;
+		try {
+			if (this.dropQuerySelector) {
+				if (!this.reference || !this._applyDrop()) this._restoreOriginalStyle();
+			} else if (this.snapQuerySelector && this.reference) {
+				this._applyDrop();
 			}
-			this._applyDrop().then(inserted => {
-				if (!inserted) this._restoreOriginalStyle();
-			}).catch(error => {
-				console.error("Position drop failed:", error);
-				this._restoreOriginalStyle();
-			});
-		} else if (this.snapQuerySelector && this.reference) {
-			this._applyDrop().catch(error => console.error("Position snap failed:", error));
+		} catch (error) {
+			console.error(this.dropQuerySelector ? "Position drop failed:" : "Position snap failed:", error);
+			if (this.dropQuerySelector) this._restoreOriginalStyle();
 		}
 	},
 
@@ -205,7 +201,7 @@ const snappableMethods = {
 		this.positionMarker = null;
 	},
 
-	async _applyDrop() {
+	_applyDrop() {
 		const { element, position } = this.reference || {};
 		if (!element || !position || !this.referenceQuerySelector) return false;
 		if (element === this.el || this.el.contains(element)) return false;
