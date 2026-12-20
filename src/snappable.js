@@ -31,8 +31,7 @@ const snappableMethods = {
 		this.referenceQueryElement = this.dropQuerySelector ? dropScope : snapScope;
 		this.referenceQueryTargets = null;
 		this.reference = null;
-		this._setActiveDroppable(null);
-		this._removePositionMarker();
+		this._clearSnappableState();
 	},
 
 	_updateSnappableReference(x, y, doc, hoveredElement) {
