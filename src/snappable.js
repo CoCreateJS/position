@@ -207,9 +207,9 @@ const snappableMethods = {
 
 			if (!container) {
 				element = null;
-			} else if ([...container.children].filter(child =>
+			} else if (!Array.prototype.some.call(container.children, child =>
 				!child.hasAttribute("position-marker") && child !== this.el && !this.el.contains(child)
-			).length === 0) {
+			)) {
 				element = container;
 				isEmptyContainer = true;
 			} else {
@@ -352,24 +352,22 @@ const snappableMethods = {
 Object.assign(Position.prototype, snappableMethods);
 
 export function initiateScopeDrag(scope, event) {
-	if (!scope.matches(scopeSelector)) return false;
-	if (event.__positionHandled) return false;
-	const pointerEvent = event;
+	if (!scope.matches(scopeSelector) || event.__positionHandled) return false;
 	const draggableQuery = scope.getAttribute("draggable-query");
 	const clonableQuery = scope.getAttribute("clonable-query");
 	const draggableMatches = new Set(draggableQuery ? queryElements({ element: scope, selector: draggableQuery }) : []);
 	const clonableMatches = new Set(clonableQuery ? queryElements({ element: scope, selector: clonableQuery }) : []);
-	let element = pointerEvent.target?.nodeType === 1 ? pointerEvent.target : pointerEvent.target?.parentElement;
+	let element = event.target?.nodeType === 1 ? event.target : event.target?.parentElement;
 	while (element && element !== scope && !draggableMatches.has(element) && !clonableMatches.has(element))
 		element = element.parentElement;
-	if (!element || element === scope || (!draggableMatches.has(element) && !clonableMatches.has(element))) return false;
+	if (!element || element === scope) return false;
 	const handle = element.querySelector("[drag-handle]");
-	if (handle && handle !== pointerEvent.target && !handle.contains(pointerEvent.target)) return false;
+	if (handle && handle !== event.target && !handle.contains(event.target)) return false;
 	const dragType = clonableMatches.has(element) ? "clonable" : "draggable";
 	const position = initElement(element, { draggable: true, dragScope: scope, dragType, delegated: true });
-	pointerEvent.__positionDelegated = true;
-	pointerEvent.__positionHandled = true;
-	position._handlePointerDown(pointerEvent);
+	event.__positionDelegated = true;
+	event.__positionHandled = true;
+	position._handlePointerDown(event);
 	return true;
 }
 
