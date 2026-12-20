@@ -38,7 +38,6 @@ const snappableMethods = {
 
 	_updateSnappableReference(x, y, doc, hoveredElement) {
 		if (!this._usesPositionReference()) return;
-		this._prepareReferenceTargets();
 		this._updateReference(x, y, doc, hoveredElement);
 	},
 
