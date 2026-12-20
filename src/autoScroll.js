@@ -44,8 +44,7 @@ function edgeVelocity(point, rect) {
 
 /** Scroll the containers under an active drag pointer, including same-origin frames. */
 export function createAutoScroll({ element, isActive, needsReference = () => true, onScroll, onCancel }) {
-	const ownerDocument = element.ownerDocument;
-	const rootDocument = topDocument(ownerDocument);
+	const rootDocument = topDocument(element.ownerDocument);
 	const view = rootDocument.defaultView;
 	const controller = new AbortController();
 	let pointer = null, animation = null, previousTime = null;
@@ -127,23 +126,23 @@ export function createAutoScroll({ element, isActive, needsReference = () => tru
 				const velocity = point && velocityFor(scrolling.node, point);
 				scrolling = velocity ? { ...scrolling, point, velocity } : null;
 			}
-			if (!scrolling) {
-				scrolling = findScroll(hitTest(pointer, element));
-			}
-			activeScroll = scrolling;
+			activeScroll = scrolling ||= findScroll(hitTest(pointer, element));
 			if (scrolling) {
 				const { node, velocity } = scrolling;
-				if (scrollTarget !== node || direction !== Math.sign(velocity)) remainder = 0;
+				const nextDirection = Math.sign(velocity);
+				if (scrollTarget !== node || direction !== nextDirection) remainder = 0;
 				scrollTarget = node;
-				direction = Math.sign(velocity);
+				direction = nextDirection;
 				remainder += velocity * elapsed;
 				const amount = Math.trunc(remainder);
 				remainder -= amount;
-				const before = node.scrollTop;
-				if (amount) node.scrollBy({ top: amount, left: 0, behavior: "instant" });
-				if (node.scrollTop !== before) {
-					const reference = needsReference() ? hitTest(pointer, element)[0] : undefined;
-					onScroll({ clientX: pointer.x, clientY: pointer.y, document: rootDocument }, reference);
+				if (amount) {
+					const before = node.scrollTop;
+					node.scrollBy({ top: amount, left: 0, behavior: "instant" });
+					if (node.scrollTop !== before) {
+						const reference = needsReference() ? hitTest(pointer, element)[0] : undefined;
+						onScroll({ clientX: pointer.x, clientY: pointer.y, document: rootDocument }, reference);
+					}
 				}
 			} else {
 				scrollTarget = null;
