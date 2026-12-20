@@ -212,16 +212,10 @@ const snappableMethods = {
 		const value = attributeValue ?? (mode === "clonable" ? this.el.cloneNode(true) : this.el);
 		if (typeof value !== "string" && value?.nodeType !== 1) return false;
 		this._restoreOriginalStyle();
-		let inserted;
-		try {
-			if (typeof value === "string") {
-				element.insertAdjacentHTML(position, value);
-				inserted = true;
-			} else inserted = element.insertAdjacentElement(position, value);
-		} catch (error) {
-			console.error("Position drop failed:", error);
-			return false;
-		}
+		let inserted = true;
+		if (typeof value === "string")
+			element.insertAdjacentHTML(position, value);
+		else inserted = element.insertAdjacentElement(position, value);
 		if (!inserted) return false;
 		if (this.snapQuerySelector && mode === "draggable" && value === this.el) {
 			this.el.removeAttribute("style");
