@@ -273,7 +273,7 @@ const snappableMethods = {
 				element.removeAttribute("id");
 				element.removeAttribute("style");
 				for (const attribute of activationAttributes) element.removeAttribute(attribute);
-				element.classList.remove("position-moving", "position-moving-preview", "position-cloning", "selectedPosition");
+				element.classList.remove("position-moving", "position-moving-preview", "position-cloning");
 			}
 			marker.setAttribute("position-marker", "");
 			marker.setAttribute("aria-hidden", "true");

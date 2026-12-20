@@ -24,8 +24,6 @@ function position(el, container, options) {
     this.RIGHT_SCROL = 5;
     this.dragHandle = el.querySelector('[drag-handle]')
     this.container = container;
-    if (this.container && !this.container.positionIndex)
-        this.container.positionIndex = 10
 
     this.el = el;
     this.boundStatus = {};
@@ -43,10 +41,8 @@ function position(el, container, options) {
     this.isSnap = false;
     this.reference = null;
 
-    if (this.options.draggable) {
+    if (this.options.draggable)
         this.__setRectInfo();
-        this._selectElement();
-    }
 }
 
 const INTERACTIVE_SELECTOR = [
@@ -161,7 +157,6 @@ position.prototype = {
             } : event;
             this._onDown(pointer, delegated);
             if (!this.clickedInfo?.isMoving) return;
-            this._selectElement();
             this._bindDocumentDrag();
             this._startAutoScroll();
         }, 200);
@@ -629,22 +624,6 @@ position.prototype = {
         style.height = info.h + "px";
         style.display = "block";
         style.opacity = 0.2;
-    },
-
-    _selectElement: function (el) {
-        this._releaseSelect();
-        if (this.container) this.container['selectedPositionElement'] = this.el
-        if (this.el) {
-            this.createEvent('elementSelected');
-            if (this.container) this.el.style.zIndex = this.container.positionIndex += 1;
-            this.el.classList.add('selectedPosition');
-        }
-    },
-
-    _releaseSelect: function () {
-        let el = this.container?.['selectedPositionElement'];
-        if (el)
-            el.classList.remove("selectedPosition");
     },
 }
 
