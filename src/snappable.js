@@ -193,7 +193,15 @@ const snappableMethods = {
 				: reference.position === "afterbegin"
 					? marker.parentElement === reference.element && marker === reference.element.firstElementChild
 					: marker.parentElement === reference.element && marker === reference.element.lastElementChild;
-		if (!alreadyPlaced) reference.element.insertAdjacentElement(reference.position, marker);
+		if (!alreadyPlaced) {
+			try {
+				if (!reference.element.insertAdjacentElement(reference.position, marker))
+					this._removePositionMarker();
+			} catch (error) {
+				this._removePositionMarker();
+				console.error("Position marker failed:", error);
+			}
+		}
 	},
 
 	_removePositionMarker() {
