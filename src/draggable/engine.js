@@ -30,8 +30,6 @@ function position(el, container, options) {
     this.el = el;
     this.boundStatus = {};
 
-    this.selectedElement;
-    // this.selectedClass = "selectedPosition";
     /**
      * x: mouse x in element
      * y: mouse y in element
@@ -205,10 +203,7 @@ position.prototype = {
             : null;
         this.dragType = this.options.dragType || "draggable";
         this._initSnappableDrag?.(delegated);
-        this.originalStyle = {
-            present: this.el.hasAttribute("style"),
-            value: this.el.getAttribute("style")
-        };
+        this.originalStyle = this.el.getAttribute("style");
         // A title-bar style drag handle may contain controls. Those controls
         // must retain their native click, focus, and file-picker behavior.
         const interactive = e.target?.closest?.(INTERACTIVE_SELECTOR);
@@ -451,7 +446,7 @@ position.prototype = {
     },
 
     _restoreOriginalStyle: function () {
-        if (this.originalStyle?.present) this.el.setAttribute("style", this.originalStyle.value);
+        if (this.originalStyle != null) this.el.setAttribute("style", this.originalStyle);
         else this.el.removeAttribute("style");
     },
 
