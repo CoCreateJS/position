@@ -31,8 +31,7 @@ export function documentPath(sourceDocument, targetDocument) {
 	return null;
 }
 
-function throughFrame(point, frame, toChild) {
-	const rect = frame.getBoundingClientRect();
+function throughFrame(point, frame, toChild, rect = frame.getBoundingClientRect()) {
 	const scaleX = frame.offsetWidth ? rect.width / frame.offsetWidth : 1;
 	const scaleY = frame.offsetHeight ? rect.height / frame.offsetHeight : 1;
 	return toChild ? {
@@ -44,18 +43,19 @@ function throughFrame(point, frame, toChild) {
 	};
 }
 
-function translate(point, path) {
+function translate(point, path, opposite) {
 	let document = point.document;
 	for (let index = 1; index < path.length; index++) {
 		const next = path[index];
-		const frame = frameFor(document);
-		if (next === frame?.ownerDocument) {
-			point = { ...throughFrame(point, frame, false), document: next };
-		} else {
-			const frame = frameFor(next);
+		let frame = frameFor(document);
+		const toChild = next !== frame?.ownerDocument;
+		if (toChild) {
+			frame = frameFor(next);
 			if (frame?.ownerDocument !== document) return null;
-			point = { ...throughFrame(point, frame, true), document: next };
 		}
+		const rect = frame.getBoundingClientRect();
+		point = { ...throughFrame(point, frame, toChild, rect), document: next };
+		if (opposite) Object.assign(opposite, throughFrame(opposite, frame, toChild, rect));
 		document = next;
 	}
 	return point;
@@ -96,10 +96,10 @@ export function rectToDocument(rect, sourceDocument, targetDocument) {
 	if (!rect) return null;
 	const path = documentPath(sourceDocument, targetDocument);
 	if (!path) return null;
-	const topLeft = translate({ x: rect.left, y: rect.top, document: sourceDocument }, path);
-	const bottomRight = translate({ x: rect.right ?? rect.left + rect.width,
-		y: rect.bottom ?? rect.top + rect.height, document: sourceDocument }, path);
-	if (!topLeft || !bottomRight) return null;
+	const bottomRight = { x: rect.right ?? rect.left + rect.width,
+		y: rect.bottom ?? rect.top + rect.height };
+	const topLeft = translate({ x: rect.left, y: rect.top, document: sourceDocument }, path, bottomRight);
+	if (!topLeft) return null;
 	return {
 		left: topLeft.x, top: topLeft.y, right: bottomRight.x, bottom: bottomRight.y,
 		x: topLeft.x, y: topLeft.y, width: bottomRight.x - topLeft.x,
