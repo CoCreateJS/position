@@ -72,14 +72,6 @@ const snappableMethods = {
 		return this.el.hasAttribute("position-reference") || !!this.referenceQuerySelector;
 	},
 
-	_prepareReferenceTargets() {
-		if (this.referenceQueryTargets) return;
-		this.referenceQueryTargets = new Set(queryElements({
-			element: this.referenceQueryElement || this.dragScope || this.el,
-			selector: this.referenceQuerySelector
-		}));
-	},
-
 	_setActiveDroppable(container) {
 		if (this.activeDroppable === container) return;
 		this.activeDroppable?.removeAttribute("droppable");
@@ -96,7 +88,10 @@ const snappableMethods = {
 		let container = null;
 		let isEmptyContainer = false;
 		if (candidate && hasContainerQuery) {
-			this._prepareReferenceTargets();
+			this.referenceQueryTargets ||= new Set(queryElements({
+				element: this.referenceQueryElement || this.dragScope || this.el,
+				selector: this.referenceQuerySelector
+			}));
 			container = candidate;
 			while (container && !this.referenceQueryTargets.has(container)) container = container.parentElement;
 			this._setActiveDroppable(container);
