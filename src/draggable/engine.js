@@ -403,7 +403,7 @@ position.prototype = {
         }
     },
 
-    _onUp: function (e, cancelled = false, reference) {
+    _onUp: async function (e, cancelled = false, reference) {
         this._cancelPendingDragStart();
         this._unbindDocumentDrag();
         this.autoScroll?.stop();
@@ -424,7 +424,7 @@ position.prototype = {
             }
             this._finishMoving();
             if (cancelled) this._restoreOriginalStyle();
-            else this._completeSnappableDrop?.();
+            else if (this._completeSnappableDrop) await this._completeSnappableDrop();
         } finally {
             this.snapGhostEl?.remove();
             this.snapGhostEl = null;
