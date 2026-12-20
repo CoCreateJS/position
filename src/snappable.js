@@ -49,12 +49,12 @@ const snappableMethods = {
 			);
 	},
 
-	_completeSnappableDrop() {
+	async _completeSnappableDrop() {
 		try {
 			if (this.dropQuerySelector) {
-				if (!this.reference || !this._applyDrop()) this._restoreOriginalStyle();
+				if (!this.reference || !(await this._applyDrop())) this._restoreOriginalStyle();
 			} else if (this.snapQuerySelector && this.reference) {
-				this._applyDrop();
+				await this._applyDrop();
 			}
 		} catch (error) {
 			console.error(this.dropQuerySelector ? "Position drop failed:" : "Position snap failed:", error);
@@ -195,7 +195,7 @@ const snappableMethods = {
 		this.positionMarker = null;
 	},
 
-	_applyDrop() {
+	async _applyDrop() {
 		const { element, position } = this.reference || {};
 		if (!element || !position || !this.referenceQuerySelector) return false;
 		if (element === this.el || this.el.contains(element)) return false;
@@ -207,13 +207,19 @@ const snappableMethods = {
 		if (typeof value !== "string" && value?.nodeType !== 1) return false;
 		this._restoreOriginalStyle();
 		let inserted = true;
-		if (typeof value === "string")
-			element.insertAdjacentHTML(position, value);
-		else inserted = element.insertAdjacentElement(position, value);
+		if (typeof value === "string") {
+			if (element.editor?.insertAdjacentHTML)
+				await element.editor.insertAdjacentHTML(position, value);
+			else element.insertAdjacentHTML(position, value);
+		} else {
+			inserted = element.editor?.insertAdjacentElement
+				? await element.editor.insertAdjacentElement(position, value)
+				: element.insertAdjacentElement(position, value);
+		}
 		if (!inserted) return false;
 		if (this.snapQuerySelector && mode === "draggable" && value === this.el) {
-			this.el.removeAttribute("style");
-			this.el.setAttribute("snapped", "");
+			inserted.removeAttribute("style");
+			inserted.setAttribute("snapped", "");
 		}
 		if (mode === "draggable" && hasValue) this.el.remove();
 		this.createEvent("element-position-inserted", { type: mode, value, inserted, reference: this.reference });
