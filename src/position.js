@@ -7,8 +7,7 @@ import { documentPath, rectToDocument } from "./helpers/coordinates.js";
 const placementStates = new WeakMap();
 const triggerElements = new WeakMap();
 const positionEventBindings = new WeakMap();
-const positionFrames = new WeakMap();
-const pendingPositionEvents = new WeakMap();
+const pendingUpdates = new WeakMap();
 const positionConfigSelector = "[position-query], [position-events]";
 
 function getQueryAttribute(element, name) {
@@ -246,9 +245,7 @@ function deepest(elements) {
 		!current || current.contains(element) ? element : current, null);
 }
 
-function placeFromTrigger(trigger) {
-	const event = pendingPositionEvents.get(trigger) || null;
-	pendingPositionEvents.delete(trigger);
+function placeFromTrigger(trigger, event) {
 	const anchorQuery = getQueryAttribute(trigger, "position-query");
 	const elementQuery = getQueryAttribute(trigger, "position-element");
 	const previousElements = triggerElements.get(trigger) || new Set();
@@ -292,7 +289,6 @@ function placeFromTrigger(trigger) {
 		if (!currentElements.has(element)) clearPlacement(element);
 	}
 	triggerElements.set(trigger, currentElements);
-	if (!elementQuery) return;
 	const options = { box: getQueryAttribute(trigger, "position-box") || "element" };
 	const context = {
 		trigger,
@@ -319,13 +315,17 @@ function clearPlacement(element) {
 }
 
 function schedulePositionUpdate(element, event) {
-	pendingPositionEvents.set(element, event);
-	if (positionFrames.has(element)) return;
-	const frame = element.ownerDocument.defaultView.requestAnimationFrame(() => {
-		positionFrames.delete(element);
-		placeFromTrigger(element);
+	const pending = pendingUpdates.get(element);
+	if (pending) {
+		pending.event = event;
+		return;
+	}
+	const update = { event };
+	pendingUpdates.set(element, update);
+	element.ownerDocument.defaultView.requestAnimationFrame(() => {
+		pendingUpdates.delete(element);
+		placeFromTrigger(element, update.event || null);
 	});
-	positionFrames.set(element, frame);
 }
 
 function initPositionEvents(element) {
@@ -336,8 +336,7 @@ function initPositionEvents(element) {
 		positionEventBindings.delete(element);
 		return;
 	}
-	const key = value;
-	if (existing?.key === key) return;
+	if (existing?.key === value) return;
 	existing?.remove();
 	const events = getPositionEvents(value);
 	if (!events.length) {
@@ -347,7 +346,7 @@ function initPositionEvents(element) {
 	const update = event => schedulePositionUpdate(element, getEventSnapshot(event, element));
 	for (const event of events) element.addEventListener(event, update, true);
 	positionEventBindings.set(element, {
-		key,
+		key: value,
 		remove: () => events.forEach(event => element.removeEventListener(event, update, true))
 	});
 }
