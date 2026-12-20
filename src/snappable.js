@@ -9,98 +9,6 @@ const scopeSelector = [
 	"[snappable-query][clonable-query]"
 ].join(", ");
 
-function getEditorDetails(element) {
-	const current = element?.editor;
-	return typeof current?.getStart === "function" ? current : element?.editorDetails;
-}
-
-function getEditorSourceRange(element, editorElement, source) {
-	const details = getEditorDetails(element);
-	if (typeof details?.getOuterRange === "function") {
-		if (details.element !== editorElement) return null;
-		const range = details.getOuterRange();
-		return range && Number.isInteger(range.start) && Number.isInteger(range.end) &&
-			range.start >= 0 && range.end >= range.start && range.end <= source.length ? range : null;
-	}
-	if (details?.editorElement !== editorElement ||
-		![details.start, details.contentStart, details.contentEnd, details.end].every(Number.isInteger) ||
-		details.start < 0 || details.start > details.contentStart ||
-		details.contentStart > details.contentEnd || details.contentEnd > details.end ||
-		details.end > source.length)
-		return null;
-	return details;
-}
-
-async function insertIntoEditor({ instance, target, position, value, hasValue, mode }) {
-	const details = getEditorDetails(target);
-	const editorElement = details?.element || details?.editorElement;
-	if (!editorElement || typeof editorElement.editor?.updateText !== "function" ||
-		(typeof editorElement.editor?.getSource !== "function" && typeof editorElement.value !== "string")) return false;
-
-	const source = typeof editorElement.editor.getSource === "function"
-		? editorElement.editor.getSource() : editorElement.value;
-	if (typeof source !== "string") return false;
-	const insertionPoint = details.getInsertionPoint?.(position);
-	const outerRange = details.getOuterRange?.();
-	const contentRange = details.getContentRange?.();
-	const targetBoundary = insertionPoint ? insertionPoint.editor.getStart() + insertionPoint.offset : ({
-		beforebegin: outerRange?.start ?? details.start,
-		afterbegin: contentRange?.start ?? details.contentStart,
-		beforeend: contentRange?.end ?? details.contentEnd,
-		afterend: outerRange?.end ?? details.end
-	})[position];
-	const start = targetBoundary;
-	if (!Number.isInteger(start) || start < 0 || start > source.length) return false;
-
-	const sourceDetails = mode === "draggable" ? getEditorDetails(instance.el) : null;
-	const sourceEditor = sourceDetails?.element || sourceDetails?.editorElement;
-	const sourceText = typeof sourceEditor?.editor?.getSource === "function"
-		? sourceEditor.editor.getSource() : typeof sourceEditor?.value === "string" ? sourceEditor.value : null;
-	const sourceRange = sourceText === null ? null : getEditorSourceRange(instance.el, sourceEditor, sourceText);
-	if (sourceEditor && !sourceRange) return false;
-	const movingSource = mode === "draggable" && !hasValue && sourceEditor === editorElement && !!sourceRange;
-	const insertedText = movingSource
-		? sourceText.slice(sourceRange.start, sourceRange.end)
-		: typeof value === "string" ? value : value?.outerHTML;
-	if (typeof insertedText !== "string") return false;
-
-	if (sourceEditor === editorElement && sourceRange) {
-		if (movingSource && start >= sourceRange.start && start <= sourceRange.end) return true;
-		let editStart = start;
-		let length = 0;
-		let text = insertedText;
-		if (mode === "draggable") {
-			if (start <= sourceRange.start) {
-				length = sourceRange.end - start;
-				text += sourceText.slice(start, sourceRange.start);
-			} else if (start >= sourceRange.end) {
-				editStart = sourceRange.start;
-				length = start - sourceRange.start;
-				text = sourceText.slice(sourceRange.end, start) + text;
-			} else {
-				editStart = sourceRange.start;
-				length = sourceRange.end - sourceRange.start;
-			}
-		}
-		await editorElement.editor.updateText({ start: editStart, length, value: text });
-		return true;
-	}
-
-	if (insertionPoint) {
-		await insertionPoint.editor.updateText({ start: insertionPoint.offset, length: 0, value: insertedText });
-	} else await editorElement.editor.updateText({ start, length: 0, value: insertedText });
-	if (mode === "draggable") {
-		if (sourceEditor && sourceRange)
-			await sourceEditor.editor.updateText({
-				start: sourceRange.start,
-				length: sourceRange.end - sourceRange.start,
-				value: ""
-			});
-		else instance.el.remove();
-	}
-	return true;
-}
-
 const snappableMethods = {
 	_shouldDelegateDrag() {
 		const scope = this.el.closest(scopeSelector);
@@ -308,25 +216,6 @@ const snappableMethods = {
 		const value = attributeValue ?? (mode === "clonable" ? this.el.cloneNode(true) : this.el);
 		if (typeof value !== "string" && value?.nodeType !== 1) return false;
 		this._restoreOriginalStyle();
-		if (getEditorDetails(element)) {
-			const inserted = await insertIntoEditor({
-				instance: this,
-				target: element,
-				position,
-				value,
-				hasValue,
-				mode
-			});
-			if (!inserted) return false;
-			this.createEvent("element-position-inserted", {
-				type: mode,
-				value,
-				inserted: true,
-				reference: this.reference,
-				editorElement: getEditorDetails(element).element || getEditorDetails(element).editorElement
-			});
-			return true;
-		}
 		let inserted;
 		try {
 			if (typeof value === "string") {
