@@ -87,15 +87,11 @@ position.prototype = {
         const outsideSourceDocument = pointer.clientX < 0 || pointer.clientY < 0 ||
             pointer.clientX >= viewport.clientWidth || pointer.clientY >= viewport.clientHeight;
         const referencePoint = outsideSourceDocument ? topPoint || sourcePoint : sourcePoint;
-        const fallbackReference = {
-            ...referencePoint,
-            element: context.target
-        };
         const overlay = this.dragOverlay;
         const release = event.type === "mouseup" || event.type === "touchend" || event.type === "touchcancel";
         const requiresHitTest = context.target === overlay || event.type.startsWith("touch") ||
             outsideSourceDocument || context.target === this.el || this.el.contains(context.target);
-        let reference = fallbackReference;
+        let reference;
         if (requiresHitTest) {
             if (release || !this.dragSamplePending) {
                 if (overlay) overlay.style.pointerEvents = "none";
@@ -111,9 +107,10 @@ position.prototype = {
                     });
                 }
             } else {
-                reference = this.dragSample || fallbackReference;
+                reference = this.dragSample || { ...referencePoint, element: context.target };
             }
         } else {
+            reference = { ...referencePoint, element: context.target };
             this.dragSample = reference;
         }
         return { pointer: { clientX: topPoint?.x, clientY: topPoint?.y, document: topPoint?.document }, reference };
