@@ -146,16 +146,16 @@ const snappableMethods = {
 
 	_completeSnappableDrop() {
 		if (this.dropQuerySelector) {
-			if (this.reference) {
-				this._applyDrop().then(inserted => {
-					if (!inserted) this._restoreOriginalStyle();
-				}).catch(error => {
-					console.error("Position drop failed:", error);
-					this._restoreOriginalStyle();
-				});
-			} else {
+			if (!this.reference) {
 				this._restoreOriginalStyle();
+				return;
 			}
+			this._applyDrop().then(inserted => {
+				if (!inserted) this._restoreOriginalStyle();
+			}).catch(error => {
+				console.error("Position drop failed:", error);
+				this._restoreOriginalStyle();
+			});
 		} else if (this.snapQuerySelector && this.reference) {
 			this._applyDrop().catch(error => console.error("Position snap failed:", error));
 		}
@@ -303,11 +303,10 @@ const snappableMethods = {
 		if (element === this.el || this.el.contains(element)) return false;
 		const mode = this.dragType === "clonable" ? "clonable" : "draggable";
 		const valueAttribute = `${mode}-value`;
-		const hasValue = this.el.hasAttribute(valueAttribute);
-		const value = hasValue ? this.el.getAttribute(valueAttribute)
-			: mode === "clonable" ? this.el.cloneNode(true) : this.el;
+		const attributeValue = this.el.getAttribute(valueAttribute);
+		const hasValue = attributeValue !== null;
+		const value = attributeValue ?? (mode === "clonable" ? this.el.cloneNode(true) : this.el);
 		if (typeof value !== "string" && value?.nodeType !== 1) return false;
-		const insertValue = mode === "clonable" && value === this.el ? this.el.cloneNode(true) : value;
 		this._restoreOriginalStyle();
 		if (getEditorDetails(element)) {
 			const inserted = await insertIntoEditor({
@@ -321,7 +320,7 @@ const snappableMethods = {
 			if (!inserted) return false;
 			this.createEvent("element-position-inserted", {
 				type: mode,
-				value: insertValue,
+				value,
 				inserted: true,
 				reference: this.reference,
 				editorElement: getEditorDetails(element).element || getEditorDetails(element).editorElement
@@ -333,18 +332,18 @@ const snappableMethods = {
 			if (typeof value === "string") {
 				element.insertAdjacentHTML(position, value);
 				inserted = true;
-			} else inserted = element.insertAdjacentElement(position, insertValue);
+			} else inserted = element.insertAdjacentElement(position, value);
 		} catch (error) {
 			console.error("Position drop failed:", error);
 			return false;
 		}
 		if (!inserted) return false;
-		if (this.snapQuerySelector && mode === "draggable" && insertValue === this.el) {
+		if (this.snapQuerySelector && mode === "draggable" && value === this.el) {
 			this.el.removeAttribute("style");
 			this.el.setAttribute("snapped", "");
 		}
-		if (mode === "draggable" && hasValue && value !== this.el) this.el.remove();
-		this.createEvent("element-position-inserted", { type: mode, value: insertValue, inserted, reference: this.reference });
+		if (mode === "draggable" && hasValue) this.el.remove();
+		this.createEvent("element-position-inserted", { type: mode, value, inserted, reference: this.reference });
 		return true;
 	}
 };
