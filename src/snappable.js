@@ -218,10 +218,18 @@ const snappableMethods = {
 		}
 		if (!inserted) return false;
 		if (this.snapQuerySelector && mode === "draggable" && value === this.el) {
-			inserted.removeAttribute("style");
-			inserted.setAttribute("snapped", "");
+			if (inserted.editor?.removeAttribute)
+				await inserted.editor.removeAttribute("style");
+			else inserted.removeAttribute("style");
+			if (inserted.editor?.setAttribute)
+				await inserted.editor.setAttribute("snapped", "");
+			else inserted.setAttribute("snapped", "");
 		}
-		if (mode === "draggable" && hasValue) this.el.remove();
+		if (mode === "draggable" && hasValue) {
+			if (this.el.editor?.remove)
+				await this.el.editor.remove();
+			else this.el.remove();
+		}
 		this.createEvent("element-position-inserted", { type: mode, value, inserted, reference: this.reference });
 		return true;
 	}
