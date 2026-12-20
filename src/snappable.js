@@ -30,7 +30,6 @@ const snappableMethods = {
 		this.referenceQuerySelector = this.dropQuerySelector || this.snapQuerySelector;
 		this.referenceQueryElement = this.dropQuerySelector ? dropScope : snapScope;
 		this.referenceQueryTargets = null;
-		this.referenceTargetsSelector = null;
 		this.reference = null;
 		this._setActiveDroppable(null);
 		this._removePositionMarker();
@@ -74,16 +73,10 @@ const snappableMethods = {
 	},
 
 	_prepareReferenceTargets() {
-		const selector = this.referenceQuerySelector;
-		if (selector == null) {
-			this.referenceQueryTargets = null;
-			return;
-		}
-		if (this.referenceTargetsSelector === selector && this.referenceQueryTargets) return;
-		this.referenceTargetsSelector = selector;
+		if (this.referenceQueryTargets) return;
 		this.referenceQueryTargets = new Set(queryElements({
 			element: this.referenceQueryElement || this.dragScope || this.el,
-			selector
+			selector: this.referenceQuerySelector
 		}));
 	},
 
