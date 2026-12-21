@@ -213,10 +213,12 @@ const snappableMethods = {
 			if (element.editor?.insertAdjacentHTML)
 				await element.editor.insertAdjacentHTML(position, value);
 			else element.insertAdjacentHTML(position, value);
+		} else if (element.editor?.insertAdjacentElement) {
+			inserted = await element.editor.insertAdjacentElement(position, value);
 		} else {
-			inserted = element.editor?.insertAdjacentElement
-				? await element.editor.insertAdjacentElement(position, value)
-				: element.insertAdjacentElement(position, value);
+			inserted = element.insertAdjacentElement(position, value.editor ? value.cloneNode(true) : value);
+			if (inserted && value.editor?.remove)
+				await value.editor.remove();
 		}
 		if (!inserted) return false;
 		if (this.snapQuerySelector && mode === "draggable" && value === this.el) {
