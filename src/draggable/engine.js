@@ -288,6 +288,7 @@ position.prototype = {
     _startMoving: function () {
         if (!this.clickedInfo?.isMoving || this.dragPreviewStarted) return;
         this.dragPreviewStarted = true;
+        this.dragHadClassAttribute = this.el.hasAttribute("class");
         this.el.classList.add("position-moving");
         if (this.dragType === "clonable")
             this.el.classList.add("position-cloning");
@@ -386,6 +387,9 @@ position.prototype = {
     _finishMoving: function () {
         this.el.classList.remove("position-moving");
         this.el.classList.remove("position-cloning");
+        if (this.dragHadClassAttribute === false && !this.el.classList.length)
+            this.el.removeAttribute("class");
+        this.dragHadClassAttribute = undefined;
         this.dragGhostEl?.remove();
         this.dragGhostEl = null;
         this.dragPreviewStarted = false;
