@@ -52,9 +52,11 @@ const snappableMethods = {
 	async _completeSnappableDrop() {
 		try {
 			if (this.dropQuerySelector) {
-				if (!this.reference || !(await this._applyDrop())) this._restoreOriginalStyle();
+				const inserted = this.reference && await this._applyDrop();
+				if (!inserted) this._restoreOriginalStyle();
+				return inserted;
 			} else if (this.snapQuerySelector && this.reference) {
-				await this._applyDrop();
+				return await this._applyDrop();
 			}
 		} catch (error) {
 			console.error(this.dropQuerySelector ? "Position drop failed:" : "Position snap failed:", error);
@@ -230,8 +232,9 @@ const snappableMethods = {
 				await this.el.editor.remove();
 			else this.el.remove();
 		}
-		this.createEvent("element-position-inserted", { type: mode, value, inserted, reference: this.reference });
-		return true;
+		const target = inserted === true ? element : inserted;
+		this.createEvent("element-position-inserted", { type: mode, value, inserted, reference: this.reference }, target);
+		return target;
 	}
 };
 

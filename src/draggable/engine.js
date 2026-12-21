@@ -415,6 +415,7 @@ position.prototype = {
         this.dragOverlay = null;
         if (!this.clickedInfo?.isMoving || this.finishingDrag) return;
         this.finishingDrag = true;
+        let target;
         try {
             if (!cancelled) {
                 this._resolveDragRelease(e, reference);
@@ -424,7 +425,7 @@ position.prototype = {
             }
             this._finishMoving();
             if (cancelled) this._restoreOriginalStyle();
-            else if (this._completeSnappableDrop) await this._completeSnappableDrop();
+            else if (this._completeSnappableDrop) target = await this._completeSnappableDrop();
         } finally {
             this.snapGhostEl?.remove();
             this.snapGhostEl = null;
@@ -436,7 +437,7 @@ position.prototype = {
             this.previewPoint = null;
             this.finishingDrag = false;
         }
-        this.createEvent('element-moveend');
+        this.createEvent('element-moveend', {}, target || this.el);
     },
 
     _restoreOriginalStyle: function () {
@@ -592,8 +593,8 @@ position.prototype = {
      * Position Events
      * move: element-moving, element-moveend, element-movestart
      **/
-    createEvent(eventName, detail = {}) {
-        return dispatch(this.el, eventName, { instance: this, reference: this.reference, ...detail });
+    createEvent(eventName, detail = {}, target = this.el) {
+        return dispatch(target, eventName, { instance: this, reference: this.reference, ...detail });
     },
 
     _createSnapGhost: function (ghostClass) {
