@@ -216,9 +216,19 @@ const snappableMethods = {
 		} else if (element.editor?.insertAdjacentElement) {
 			inserted = await element.editor.insertAdjacentElement(position, value);
 		} else {
-			inserted = element.insertAdjacentElement(position, value.editor ? value.cloneNode(true) : value);
-			if (inserted && value.editor?.remove)
-				await value.editor.remove();
+			const editor = value.editor;
+			inserted = element.insertAdjacentElement(position, editor ? value.cloneNode(true) : value);
+			if (inserted && editor?.remove) {
+				try {
+					await editor.remove();
+				} catch (error) {
+					if (editor.element.editor.nodes.includes(editor)) {
+						inserted.remove();
+						throw error;
+					}
+					console.error("Position source removal failed:", error);
+				}
+			}
 		}
 		if (!inserted) return false;
 		if (this.snapQuerySelector && mode === "draggable" && value === this.el) {
