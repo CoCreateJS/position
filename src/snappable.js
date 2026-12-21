@@ -205,9 +205,9 @@ const snappableMethods = {
 		const valueAttribute = `${mode}-value`;
 		const attributeValue = this.el.getAttribute(valueAttribute);
 		const hasValue = attributeValue !== null;
+		this._restoreOriginalStyle();
 		const value = attributeValue ?? (mode === "clonable" ? this.el.cloneNode(true) : this.el);
 		if (typeof value !== "string" && value?.nodeType !== 1) return false;
-		this._restoreOriginalStyle();
 		let inserted = true;
 		if (typeof value === "string") {
 			if (element.editor?.insertAdjacentHTML)
